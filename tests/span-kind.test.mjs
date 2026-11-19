@@ -1,5 +1,5 @@
 // Which kind a span is: selection-driven (option) or action-driven (manual
-// toggle). See rvmark-site/tools/toggle-spans-design-note.md §1c.
+// toggle). See rvmark-site/notes/implemented/toggle-spans-design-note.md §1c.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseInlineSpanParams } from '../out/client/markdown.js';

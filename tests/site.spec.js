@@ -2091,7 +2091,7 @@ test.describe('conditional inline spans', () => {
 // restores the selection-driven listbox behaviour that a bare target used to
 // imply. The two kinds consume different events, and both contend for the one
 // children area — so exclusivity is imposed across the node's whole toggle set.
-// See rvmark-site/tools/toggle-spans-design-note.md §1b.
+// See rvmark-site/notes/implemented/toggle-spans-design-note.md §1b.
 
 test.describe('span toggles', () => {
   test.beforeEach(async ({ page }) => {

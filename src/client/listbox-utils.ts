@@ -201,7 +201,7 @@ export function wireListbox(cfg: ListboxConfig): ListboxNav {
 // `{option; toggle}` is redundant rather than a compose case: an option already
 // is a toggle. There is no `activate` attribute — the fork it expressed is
 // carried by `{option}`, so no span leaves the question open.
-// See rvmark-site/tools/toggle-spans-design-note.md §1c.
+// See rvmark-site/notes/implemented/toggle-spans-design-note.md §1c.
 
 export function spanIsSelectionDriven(span: ParsedSpanAttrs, nodeAttrs: Multimap): boolean {
   // A targetless {toggle} is a checkbox (§6), never an option: it is

@@ -3,7 +3,7 @@
  *
  * The set of toggles a node owns, and the rule that at most one of them is
  * open. Today the node's own bullet is the only member; span toggles join as a
- * second member kind (see rvmark-site/tools/toggle-spans-design-note.md).
+ * second member kind (see rvmark-site/notes/implemented/toggle-spans-design-note.md).
  *
  * This exists because expansion was previously reimplemented per type handler:
  * text.ts and tr-base.ts each carried their own expandable/alwaysOpen fields,
