@@ -18,7 +18,6 @@
  *   head,                  // optional — HTML fragment file injected at the end of <head>
  *   template,              // optional — HTML template PATH (defaults to engine's)
  *   templateHtml,          // optional — HTML template CONTENTS (wins over template)
- *   assetsDir,             // optional — dir copied into outDir preserving its name (e.g. ./assets → dist/assets/)
  *   includeDrafts,         // optional — keep {draft} nodes/files
  *   mountPath,             // optional — URL prefix for content (default '/_rvmark/')
  * }
@@ -216,7 +215,6 @@ export interface BuildSiteConfig {
   head?: string | null;
   template?: string | null;
   templateHtml?: string | null;
-  assetsDir?: string | null;
   customTypesDir?: string | null;
   includeDrafts?: boolean;
   mountPath?: string;
@@ -230,7 +228,6 @@ export async function buildSite(config: BuildSiteConfig) {
     head = null,
     template = null,
     templateHtml = null,
-    assetsDir = null,
     customTypesDir = null,
     includeDrafts = false,
     mountPath = '/_rvmark/',
@@ -305,7 +302,7 @@ export async function buildSite(config: BuildSiteConfig) {
 
   // Reserved engine namespace in the dist root (underscore-prefixed so they can
   // never collide with user content): _engine/ (engine JS), _vendor/ (third-party
-  // libs), _assets/ (user static assets). Content/media goes under contentOutDir
+  // libs), _assets/ (favicons). Content/media goes under contentOutDir
   // (_rvmark/). styles.css is the single stylesheet and lives in the dist root.
   const ENGINE_DIR = join(DIST_DIR, '_engine');
   const VENDOR_DIR = join(DIST_DIR, '_vendor');
@@ -377,11 +374,9 @@ export async function buildSite(config: BuildSiteConfig) {
     }
   }
 
-  // Default favicons → _assets/. Written before the user assets copy below, so
-  // a site shipping its own _assets/favicon.svg (or -expanded) simply
-  // overwrites these. The engine ships defaults because template.html always
-  // emits the <link> and the visibility swap — without a file behind them,
-  // every site would start with a broken icon reference.
+  // Default favicons → _assets/. template.html always emits the <link> and the
+  // visibility swap; without a file behind them every site would start with a
+  // broken icon reference.
   {
     const ASSETS_DIR = join(DIST_DIR, '_assets');
     mkdirSync(ASSETS_DIR, { recursive: true });
@@ -389,9 +384,6 @@ export async function buildSite(config: BuildSiteConfig) {
       cpSync(enginePath('src', f), join(ASSETS_DIR, f));
     }
   }
-
-  // User assets dir (e.g. ./assets) → dist/_assets/ (contents copied in).
-  if (assetsDir && existsSync(assetsDir)) cpSync(assetsDir, join(DIST_DIR, '_assets'), { recursive: true });
 
   // Generated envoy.html (dist root), plus any custom node types → _custom-types/.
   // Author files default-export a CustomType descriptor (see envoy-guest.ts);

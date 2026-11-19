@@ -32,7 +32,7 @@ path, or the globally-installed `rvmark` command):
 
 ```sh
 node bin/rvmark.mjs --content <dir> --out <dir> [--theme <file>] [--template <file>]
-                    [--assets <dir>] [--custom-types <dir>] [--mount <path>] [--include-drafts]
+                    [--custom-types <dir>] [--mount <path>] [--include-drafts]
 ```
 
 Defaults: `--content rvmark`, `--out dist`.

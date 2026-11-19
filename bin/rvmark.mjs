@@ -10,7 +10,7 @@
  *   rvmark --test            # build the engine's own test fixtures
  *
  *   opts: [--config <file>] [--content <dir>] [--out <dir>] [--theme <file>]
- *         [--head <file>] [--template <file>] [--assets <dir>] [--custom-types <dir>]
+ *         [--head <file>] [--template <file>] [--custom-types <dir>]
  *         [--mount <path>] [--include-drafts]
  *         (serve also: [--port <n>] [--dev])
  *
@@ -105,7 +105,7 @@ function parseArgs(argv) {
 }
 
 // Load rvmark.config.json. Keys mirror the CLI flags (content/out/theme/template/
-// assets/customTypes/includeDrafts/port). Paths resolve relative to the config
+// customTypes/includeDrafts/port). Paths resolve relative to the config
 // file's own directory, so a site is portable regardless of where it's built from.
 // Note: mount path is deliberately NOT configurable — it is baked into generated
 // hrefs and the content output subdir, so changing it would break every link.
@@ -125,7 +125,6 @@ function loadConfigFile(path) {
     theme:        asPath(raw.theme),
     head:         asPath(raw.head),
     template:     asPath(raw.template),
-    assets:       asPath(raw.assets),
     customTypes:  asPath(raw.customTypes),
     includeDrafts: raw.includeDrafts,
     port:         raw.port,
@@ -178,7 +177,6 @@ function resolveConfig(cfg) {
     theme:      opts.theme    ?? cfg.theme       ?? null,
     head:       opts.head     ?? cfg.head        ?? null,
     template:   opts.template ?? cfg.template    ?? null,
-    assetsDir:  opts.assets   ?? cfg.assets      ?? null,
     customTypesDir: opts['custom-types'] ?? cfg.customTypes ?? null,
     mountPath:  opts.mount    ?? '/_rvmark/',
     includeDrafts: flags.has('includeDrafts') || cfg.includeDrafts === true,
@@ -241,7 +239,6 @@ if (subcommand === 'serve') {
       config.contentDir,
       config.theme,
       config.head,
-      config.assetsDir,
       config.customTypesDir,
       config.template,
       dev ? engineSrc : null,
@@ -257,7 +254,6 @@ if (subcommand === 'serve') {
     if (config.theme)          a.push('--theme', config.theme);
     if (config.head)           a.push('--head', config.head);
     if (config.template)       a.push('--template', config.template);
-    if (config.assetsDir)      a.push('--assets', config.assetsDir);
     if (config.customTypesDir) a.push('--custom-types', config.customTypesDir);
     if (config.includeDrafts)  a.push('--include-drafts');
     return a;
