@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "description": "rvmark engine — interactive tree-based document runtime and static site generator.",
+  "homepage": "https://github.com/RFoxtea/rvmark-engine",
   "bin": {
     "rvmark": "./bin/rvmark.mjs"
   },
