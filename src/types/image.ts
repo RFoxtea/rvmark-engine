@@ -17,7 +17,7 @@
 import './image.declare.js';
 import type { NodeTypeFactory, RenderNode } from '../client/render-node.js';
 import { factoryRegister } from '../client/render-node.js';
-import { copyPermalink, treeNavKeydown, actionKeydown, resolveBox, applyBox } from '../client/handler-utils.js';
+import { copyPermalink, treeNavKeydown, actionKeydown, resolveBox } from '../client/handler-utils.js';
 import { ToggleSet } from '../client/toggle-set.js';
 import { BaseTypeHandler } from '../client/base-handler.js';
 import { resolveMediaOn } from '../client/origin-host.js';
@@ -47,7 +47,7 @@ class ImageTypeHandler extends BaseTypeHandler {
     super(renderNode, 'a[href]');
     const rvNode = renderNode.rvNode;
     const attrs = rvNode.attrs;
-    const rawUrl = attrs.get('src') ?? rvNode.label ?? null;
+    const rawUrl = (attrs.get('src') ?? rvNode.label ?? '').trim() || null;
     const alt        = attrs.get('alt') ?? '';
     const darkClass  = DARK_MODE_CLASSES[attrs.get('dark-mode') ?? ''] ?? '';
     const alignClass = ALIGN_CLASSES[attrs.get('align') ?? ''] ?? ALIGN_CLASSES.center;
@@ -74,10 +74,9 @@ class ImageTypeHandler extends BaseTypeHandler {
       img.src     = resolved;
       img.alt     = alt;
       img.loading = 'lazy';
-      // width keeps its own meaning here (an exact width, not a cap), so only
-      // height/ratio come from the shared box.
       if (width) img.style.width = width;
-      applyBox(img, { ...box, width: null });
+      if (box.height) img.style.maxHeight = box.height;
+      if (box.ratio) img.style.aspectRatio = box.ratio;
       figure.appendChild(img);
 
       content.appendChild(figure);
@@ -154,7 +153,7 @@ const imageFactory: NodeTypeFactory = {
     return new ImageTypeHandler(renderNode);
   },
   staticRenderBody(node, ctx) {
-    const rawUrl = node.attrs.get('src') ?? node.label ?? null;
+    const rawUrl = (node.attrs.get('src') ?? node.label ?? '').trim() || null;
     const url = rawUrl && DATA_IMAGE_RE.test(rawUrl) ? rawUrl : rawUrl ? ctx.resolveMedia(node, rawUrl) : null;
     if (!url) return null;
     const alt        = node.attrs.get('alt') ?? '';
@@ -168,7 +167,7 @@ const imageFactory: NodeTypeFactory = {
     // built from validated tokens rather than raw attribute text.
     const decls      = [
       width          ? `width:${width}`               : '',
-      box.height     ? `height:${box.height}`         : '',
+      box.height     ? `max-height:${box.height}`     : '',
       box.ratio      ? `aspect-ratio:${box.ratio}`    : '',
     ].filter(Boolean).join(';');
     const styleAttr  = decls ? ` style="${esc(decls)}"` : '';

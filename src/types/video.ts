@@ -139,7 +139,7 @@ class VideoTypeHandler extends BaseTypeHandler {
     super(renderNode, 'iframe, video');
     const rvNode = renderNode.rvNode;
     const attrs = rvNode.attrs;
-    const rawUrl = attrs.get('src') ?? (rvNode.label || null);
+    const rawUrl = (attrs.get('src') ?? rvNode.label ?? '').trim() || null;
 
     const content = this.content;
     content.classList.add('node-content--video');
@@ -155,6 +155,7 @@ class VideoTypeHandler extends BaseTypeHandler {
     // Explicit start/end attrs; each embed builder falls back to a timestamp
     // carried by the source URL when `start` is absent.
     const clip = resolveClip(attrs, null);
+    const loop = attrs.has('loop');
 
     // Author box overrides; each branch applies them to its own wrap, which the
     // stylesheet has already given a default ratio.
@@ -177,6 +178,7 @@ class VideoTypeHandler extends BaseTypeHandler {
         // `#t=` is honoured natively by the browser; no seek script needed.
         video.src = withMediaFragment(fileUrl, clip);
         video.controls = true;
+        video.loop = loop;
         video.preload = 'metadata';
         video.playsInline = true;
         // Don't leak the visitor's Referer to third-party video hosts.
@@ -185,9 +187,9 @@ class VideoTypeHandler extends BaseTypeHandler {
         content.appendChild(wrap);
         this._video = video;
       } else {
-        const yt = rawUrl ? ytEmbed(rawUrl, clip) : null;
+        const yt = rawUrl ? ytEmbed(rawUrl, clip, loop) : null;
         const odysee = !yt && rawUrl ? odyseeEmbed(rawUrl, clip) : null;
-        const vimeo = !yt && !odysee && rawUrl ? vimeoEmbed(rawUrl, clip) : null;
+        const vimeo = !yt && !odysee && rawUrl ? vimeoEmbed(rawUrl, clip, loop) : null;
         const insta = !yt && !odysee && !vimeo && rawUrl ? instagramEmbed(rawUrl) : null;
         this._canonicalHref = yt?.href ?? odysee?.href ?? vimeo?.href ?? insta?.href ?? null;
         const embed: PendingEmbed | null =
@@ -308,16 +310,17 @@ const videoFactory: NodeTypeFactory = {
     return new VideoTypeHandler(renderNode);
   },
   staticRenderBody(node, ctx) {
-    const rawUrl = node.attrs.get('src') ?? (node.label || null);
+    const rawUrl = (node.attrs.get('src') ?? node.label ?? '').trim() || null;
     if (!rawUrl) return null;
     const clip = resolveClip(node.attrs, null);
+    const loop = node.attrs.has('loop');
     if (isFileSource(rawUrl)) {
       const url = safeMediaUrl(ctx.resolveMedia(node, rawUrl));
       if (!url) return null;
-      return `<video src="${esc(withMediaFragment(url, clip))}" controls preload="metadata" playsinline referrerpolicy="no-referrer"></video>`;
+      return `<video src="${esc(withMediaFragment(url, clip))}" controls${loop ? ' loop' : ''} preload="metadata" playsinline referrerpolicy="no-referrer"></video>`;
     }
-    const embed = ytEmbed(rawUrl, clip) ?? odyseeEmbed(rawUrl, clip)
-      ?? vimeoEmbed(rawUrl, clip) ?? instagramEmbed(rawUrl);
+    const embed = ytEmbed(rawUrl, clip, loop) ?? odyseeEmbed(rawUrl, clip)
+      ?? vimeoEmbed(rawUrl, clip, loop) ?? instagramEmbed(rawUrl);
     if (!embed) return null;
     return `<p><a href="${esc(embed.href)}" target="_blank" rel="noopener noreferrer">${embed.label}</a></p>`;
   },
@@ -462,7 +465,7 @@ function bareId(url: string, len: number, open: boolean): string | null {
   return m ? m[1] : null;
 }
 
-function ytEmbed(url: string, clip: Clip = NO_CLIP): { src: string; href: string; label: string } | null {
+function ytEmbed(url: string, clip: Clip = NO_CLIP, loop = false): { src: string; href: string; label: string } | null {
   // A timestamp in the URL applies unless an attr already overrode it.
   const c = clip.start == null ? { ...clip, start: ytUrlStart(url) } : clip;
 
@@ -471,14 +474,14 @@ function ytEmbed(url: string, clip: Clip = NO_CLIP): { src: string; href: string
   if (url.includes('list=') || (!bareId(url, 11, false) && bareId(url, 13, true))) {
     const list = ytPlaylistId(url);
     if (list) return {
-      src:   withClipParams(`https://www.youtube-nocookie.com/embed/videoseries?list=${list}&rel=0`, c),
+      src:   withClipParams(`https://www.youtube-nocookie.com/embed/videoseries?list=${list}&rel=0` + (loop ? '&loop=1' : ''), c),
       href:  `https://www.youtube.com/playlist?list=${list}`,
       label: 'View playlist on YouTube',
     };
   }
   const vid = ytVideoId(url);
   if (vid) return {
-    src:   withClipParams(`https://www.youtube-nocookie.com/embed/${vid}?rel=0`, c),
+    src:   withClipParams(`https://www.youtube-nocookie.com/embed/${vid}?rel=0` + (loop ? `&loop=1&playlist=${vid}` : ''), c),
     // Keep the offset on the fallback link too, so the no-JS path lands in the
     // same place the embed would have.
     href:  `https://www.youtube.com/watch?v=${vid}` + (c.start != null ? `&t=${c.start}` : ''),
@@ -544,7 +547,7 @@ function odyseeEmbed(url: string, clip: Clip = NO_CLIP): { src: string; href: st
  * every other embed here), and exposes no end parameter — so `end` does not
  * apply, as with Odysee.
  */
-function vimeoEmbed(url: string, clip: Clip = NO_CLIP): { src: string; href: string; label: string } | null {
+function vimeoEmbed(url: string, clip: Clip = NO_CLIP, loop = false): { src: string; href: string; label: string } | null {
   let parsed: URL;
   try { parsed = new URL(url); } catch { return null; }
   if (parsed.protocol !== 'https:') return null;
@@ -563,7 +566,10 @@ function vimeoEmbed(url: string, clip: Clip = NO_CLIP): { src: string; href: str
 
   const start = clip.start ?? parseTimestamp(parsed.hash.replace(/^#t=/, ''));
 
-  const query = hash && /^[A-Za-z0-9]+$/.test(hash) ? `?h=${hash}` : '';
+  const params: string[] = [];
+  if (hash && /^[A-Za-z0-9]+$/.test(hash)) params.push(`h=${hash}`);
+  if (loop) params.push('loop=1');
+  const query = params.length ? `?${params.join('&')}` : '';
   return {
     src:   `https://player.vimeo.com/video/${id}${query}` + (start != null ? `#t=${start}s` : ''),
     href:  `https://vimeo.com/${id}${hash ? '/' + hash : ''}` + (start != null ? `#t=${start}s` : ''),
