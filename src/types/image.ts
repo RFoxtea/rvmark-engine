@@ -7,8 +7,11 @@
  * Optional: alt: some description
  * Optional: dark-mode: invert | background | none
  * Optional: align: left | center (default) | right
- * Optional: width: CSS length (e.g. 50%, 300px) — constrains the image width
- * Optional: height: CSS length — fixes the image height
+ * Optional: width: CSS length (e.g. 50%, 300px) — responsive target width
+ *   (clamped to the column width; clears the theme's `--img-max-h` cap)
+ * Optional: height: CSS length — responsive target height (scales up or down
+ *   to reach the height, shrinking proportionally on narrow viewports; clears
+ *   the theme's `--img-max-h` cap)
  * Optional: ratio: w/h (e.g. 4/3, 16:9) — reserves the box before load, so the
  *   page does not shift when the image arrives. Ignored when height is set, as
  *   in CSS, where a used height overrides aspect-ratio.
@@ -35,7 +38,6 @@ const ALIGN_CLASSES: Record<string, string> = {
 
 // Inline image data needs no resolving, and an <img> runs no script in it.
 const DATA_IMAGE_RE = /^data:image\//i;
-const WIDTH_RE = /^[0-9]+(\.[0-9]+)?(px|em|rem|%|vw|vh|ch|ex|cm|mm|in|pt|pc)$/;
 
 class ImageTypeHandler extends BaseTypeHandler {
   // Filled once the origin answers. The keydown handler below closes over the
@@ -51,8 +53,6 @@ class ImageTypeHandler extends BaseTypeHandler {
     const alt        = attrs.get('alt') ?? '';
     const darkClass  = DARK_MODE_CLASSES[attrs.get('dark-mode') ?? ''] ?? '';
     const alignClass = ALIGN_CLASSES[attrs.get('align') ?? ''] ?? ALIGN_CLASSES.center;
-    const widthRaw   = attrs.get('width');
-    const width      = widthRaw && WIDTH_RE.test(widthRaw.trim()) ? widthRaw.trim() : '';
     const box        = resolveBox(attrs, 'image');
 
     const content = this.content;
@@ -71,12 +71,34 @@ class ImageTypeHandler extends BaseTypeHandler {
 
       const img = document.createElement('img');
       img.referrerPolicy = 'no-referrer';
-      img.src     = resolved;
       img.alt     = alt;
       img.loading = 'lazy';
-      if (width) img.style.width = width;
-      if (box.height) img.style.maxHeight = box.height;
+      if (box.width && box.height) {
+        img.style.width     = box.width;
+        img.style.height    = box.height;
+        img.style.maxHeight = 'none';
+      } else if (box.width) {
+        img.style.width     = box.width;
+        img.style.maxHeight = 'none';
+      } else if (box.height) {
+        // Hold max-height before load so large images don't flash full-size;
+        // once natural dimensions are known, express target height via width
+        // (with height: auto; max-width: 100%) so small images upscale and
+        // narrow columns shrink proportionally without distortion.
+        img.style.maxHeight = box.height;
+        const targetH = box.height;
+        const applyTargetHeight = () => {
+          if (!targetH.endsWith('%') && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            img.style.width = `calc(${targetH} * ${img.naturalWidth / img.naturalHeight})`;
+          } else {
+            img.style.height = targetH;
+          }
+          img.style.maxHeight = 'none';
+        };
+        img.addEventListener('load', applyTargetHeight, { once: true });
+      }
       if (box.ratio) img.style.aspectRatio = box.ratio;
+      img.src = resolved;
       figure.appendChild(img);
 
       content.appendChild(figure);
@@ -160,15 +182,15 @@ const imageFactory: NodeTypeFactory = {
     const darkClass  = DARK_MODE_CLASSES[node.attrs.get('dark-mode') ?? ''] ?? '';
     const alignClass = ALIGN_CLASSES[node.attrs.get('align') ?? ''] ?? ALIGN_CLASSES.center;
     const cls        = ['img-body', darkClass, alignClass].filter(Boolean).join(' ');
-    const widthRaw   = node.attrs.get('width');
-    const width      = widthRaw && WIDTH_RE.test(widthRaw.trim()) ? widthRaw.trim() : '';
     const box        = resolveBox(node.attrs, 'image');
     // Every part is allowlisted before it gets here, so the declarations are
     // built from validated tokens rather than raw attribute text.
     const decls      = [
-      width          ? `width:${width}`               : '',
-      box.height     ? `max-height:${box.height}`     : '',
-      box.ratio      ? `aspect-ratio:${box.ratio}`    : '',
+      box.width                 ? `width:${box.width}`             : '',
+      box.width && box.height   ? `height:${box.height}`           : '',
+      box.width                 ? 'max-height:none'                : '',
+      !box.width && box.height  ? `max-height:${box.height}`       : '',
+      box.ratio                 ? `aspect-ratio:${box.ratio}`      : '',
     ].filter(Boolean).join(';');
     const styleAttr  = decls ? ` style="${esc(decls)}"` : '';
     return `<figure class="${esc(cls)}"><img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer"${styleAttr}></figure>`;

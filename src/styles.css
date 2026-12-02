@@ -27,6 +27,7 @@
 
   --indent: 1.1rem;
   --bullet-w: 1rem;
+  --bullet-icon-size: 1rem;
   /* Sizes for mask-drawn chrome marks.
 
      --mark-size: the show-hidden tick. Cells holding one derive their box from
@@ -50,6 +51,7 @@
   --body-border-w: 2px;
   --md-fade-h: 2rem;
   --node-max-w: 600px;
+  --img-max-h: none;
 
   /* Keymap panel. --keymap-viewport-inset is the gap it keeps from the
      viewport edge; both the width and height caps are expressed against it. */
@@ -294,8 +296,8 @@ footer {
      THROUGH the icon. */
   content: '';
   display: inline-block;
-  width: 1em;
-  height: 1em;
+  width: var(--bullet-icon-size);
+  height: var(--bullet-icon-size);
   vertical-align: -0.125em;
   /* currentColor is captured before the mask clips it, so the icon inherits the
      same colour the default marker would — muted, hover accent, focus. */
@@ -1555,7 +1557,7 @@ html.rvmark-sidepanel-guest footer { display: none; }
 .video-wrap {
   position: relative;
   width: 100%;
-  padding-top: 56.25%; /* 16:9 */
+  aspect-ratio: 16 / 9;
   margin: 0;
   background: #000;
 }
@@ -1599,7 +1601,6 @@ html.rvmark-sidepanel-guest footer { display: none; }
 }
 
 .video-wrap--portrait {
-  padding-top: 0;
   aspect-ratio: 9 / 16;
   max-width: 20rem;
 }
@@ -1667,6 +1668,7 @@ html.rvmark-sidepanel-guest footer { display: none; }
 .img-body img {
   display: block;
   max-width: 100%;
+  max-height: var(--img-max-h);
   height: auto;
   border-radius: 2px;
 }
