@@ -541,7 +541,7 @@ function renderStaticNode(node: RvNode, rvFile: RvFile, depth = 0) {
   ].filter(Boolean);
   const liClassAttr = ` class="${escHtml(liClasses.join(' '))}"`;
 
-  const sidepanelVal = attrs.get('sidepanel') ?? null;
+  const sidepanelVal = (attrs.has('sidepanel') || attrs.has('slide')) ? (node.sidepanel?.rawRef ?? null) : null;
   let sidepanelLinkHtml = '';
   if (sidepanelVal) {
     const href = resolveMediaAddress(sidepanelVal, rvFile.pageAddress);

@@ -218,6 +218,12 @@ registerInherited<Record<string, unknown>>({
  * crosses a file, so every node holding a scope is in the file that declared it,
  * and the reader resolves the ref against its own `rvFile`.
  */
+function withFragment(ref: string, fragment: string): string {
+  const hashIdx = ref.indexOf('#');
+  const base = hashIdx === -1 ? ref : ref.slice(0, hashIdx);
+  return `${base}#${fragment}`;
+}
+
 registerInherited<SidepanelScope | null>({
   name:  'sidepanel',
   empty: null,
@@ -226,7 +232,14 @@ registerInherited<SidepanelScope | null>({
   derive: (parentScope, raw, tagDefs) => {
     const attrs = mergeNodeAttrs(tagsNodeAttrs(raw.tags, tagDefs), raw.attrs);
     const own   = attrs.get('sidepanel');
-    return own ? { rawRef: own, attrs } : parentScope;
+    const slide = attrs.get('slide');
+    if (own) {
+      return { rawRef: slide ? withFragment(own, slide) : own, attrs };
+    }
+    if (slide && parentScope) {
+      return { rawRef: withFragment(parentScope.rawRef, slide), attrs: parentScope.attrs };
+    }
+    return parentScope;
   },
   // `attrs` is a Multimap and would arrive method-less; entries are the same
   // convention node.attrs already crosses by.

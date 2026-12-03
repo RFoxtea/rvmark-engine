@@ -141,6 +141,7 @@ registerCoreAttr({ name: 'color',       type: 'text'   });
 registerCoreAttr({ name: 'role',        type: 'text'   });
 registerCoreAttr({ name: 'children-pass',  type: 'text' });
 registerCoreAttr({ name: 'sidepanel-pass', type: 'text' });
+registerCoreAttr({ name: 'slide',          type: 'text' });
 
 registerCoreAttr({ name: 'draft',        type: 'flag'  });
 registerCoreAttr({ name: 'hidden',       type: 'flag'  });

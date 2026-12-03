@@ -21,7 +21,7 @@ import { parse, resolveFile } from '../out/shared/parser.js';
 import { Multimap } from '../out/shared/multimap.js';
 import { seedBag, deriveBag, emptyBag, bagOf, bagToWire, bagFromWire, inheritedProps } from '../out/shared/inherited.js';
 import { serializeNode, deserializeNode } from '../out/shared/portable-node.js';
-import { sidepanelConfigOf } from '../out/client/sidepanel.js';
+import { sidepanelConfigOf, parseSidepanelKey } from '../out/client/sidepanel.js';
 import { StateFrame, buildStatePass } from '../out/client/state.js';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), 'rvmark');
@@ -310,4 +310,53 @@ test('meta is always an object, never undefined', () => {
   for (const slug of ['sidepanel-outside', 'sidepanel-scope-root', 'search-child-visible']) {
     assert.equal(typeof nodeOf(index, slug).meta, 'object');
   }
+});
+
+// ── slide & parseSidepanelKey ─────────────────────────────────────────────────
+
+test('slide sets the fragment on an inherited sidepanel and inherits downward', () => {
+  const doc = resolveFile(parse([
+    '- {#deck; sidepanel: ./deck.html; sidepanel-pass: &x rw} Deck',
+    '  - {#s1; slide: 1} Slide 1',
+    '    - {#s1-child} Child of slide 1',
+    '  - {#s2; slide: /2/1} Slide 2/1',
+    '  - {#sub; sidepanel: ./other.html} Other panel',
+    '    - {#sub-child} Child of other panel',
+    '- {#orphan; slide: 3} No enclosing sidepanel',
+  ].join('\n')), EMPTY_HEAD);
+
+  assert.equal(doc.nodeMap['deck'].sidepanel.rawRef, './deck.html');
+  assert.equal(doc.nodeMap['s1'].sidepanel.rawRef, './deck.html#1');
+  assert.equal(doc.nodeMap['s1-child'].sidepanel.rawRef, './deck.html#1');
+  assert.equal(doc.nodeMap['s1'].sidepanel.attrs.get('sidepanel-pass'), '&x rw');
+  assert.equal(doc.nodeMap['s2'].sidepanel.rawRef, './deck.html#/2/1');
+  assert.equal(doc.nodeMap['sub'].sidepanel.rawRef, './other.html');
+  assert.equal(doc.nodeMap['sub-child'].sidepanel.rawRef, './other.html');
+  assert.equal(doc.nodeMap['orphan'].sidepanel, null);
+});
+
+test('slide replaces any existing fragment on the sidepanel ref', () => {
+  const doc = resolveFile(parse([
+    '- {#deck; sidepanel: ./deck.html#intro; slide: 1} Deck',
+    '  - {#s2; slide: 2} Slide 2',
+  ].join('\n')), EMPTY_HEAD);
+
+  assert.equal(doc.nodeMap['deck'].sidepanel.rawRef, './deck.html#1');
+  assert.equal(doc.nodeMap['s2'].sidepanel.rawRef, './deck.html#2');
+});
+
+test('parseSidepanelKey normalizes relative paths and separates document from hash', () => {
+  const a = parseSidepanelKey('./deck.html#1', 'https://rv.rvmark.net/_rvmark/talk/index.rvmark');
+  const b = parseSidepanelKey('../deck.html#2', 'https://rv.rvmark.net/_rvmark/talk/sub/part.rvmark');
+  assert.equal(a.docKey, b.docKey);
+  assert.equal(a.hash, '#1');
+  assert.equal(b.hash, '#2');
+
+  const q1 = parseSidepanelKey('./deck.html?a=1', 'https://rv.rvmark.net/_rvmark/talk/index.rvmark');
+  const q2 = parseSidepanelKey('./deck.html?a=2', 'https://rv.rvmark.net/_rvmark/talk/index.rvmark');
+  assert.notEqual(q1.docKey, q2.docKey);
+
+  const o1 = parseSidepanelKey('https://a.example/', 'https://rv.rvmark.net/_rvmark/index.rvmark');
+  const o2 = parseSidepanelKey('https://b.example/', 'https://rv.rvmark.net/_rvmark/index.rvmark');
+  assert.notEqual(o1.docKey, o2.docKey);
 });
