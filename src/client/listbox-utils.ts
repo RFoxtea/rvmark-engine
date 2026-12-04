@@ -17,9 +17,11 @@ import { Multimap } from '../shared/multimap.js';
 import type { ListboxNav } from './listbox.js';
 import type { ParsedSpanAttrs } from './markdown.js';
 import { BARE_MUTATION_KEY } from './markdown.js';
-import type { RenderNode, RvNode } from './render-node.js';
+import { RenderNode } from './render-node.js';
+import type { RvNode } from './render-node.js';
 import type { ToggleSet } from './toggle-set.js';
 import { expandNode, applyEventAttr } from './handler-utils.js';
+import { sidepanelNotifySelection } from './sidepanel.js';
 import { childrenOf } from './origin-host.js';
 
 // Shared empty attr set for elements with no parsed span (e.g. an author-written
@@ -115,6 +117,10 @@ export function wireListbox(cfg: ListboxConfig): ListboxNav {
           }
         }
         applyOptionSelection(el);
+        rn.spanSlide = spanOf(el).get('slide') ?? null;
+        if (RenderNode.currentSelection === rn && navRoot.getAttribute('aria-selected') === 'true') {
+          sidepanelNotifySelection(rn);
+        }
         fireSpanEvent(el, 'on-select');
         fireSpanEvent(el, 'on-focus');
         _prevEl = el;
@@ -161,6 +167,10 @@ export function wireListbox(cfg: ListboxConfig): ListboxNav {
         // to clear the diagram highlight.
         if (heldHill || !toggles || toggles.hillIsFree()) {
           void childrenOf(rvNode).then(kids => rn.setChildren(kids, null));
+        }
+        rn.spanSlide = null;
+        if (RenderNode.currentSelection === rn && navRoot.getAttribute('aria-selected') === 'true') {
+          sidepanelNotifySelection(rn);
         }
         for (const v of rn.attrs.getAll('on-nothing')) applyEventAttr(v, rn);
       },
@@ -236,7 +246,7 @@ export function spanIsSelectionDriven(span: ParsedSpanAttrs, nodeAttrs: Multimap
   // selection-driven here would have its mutation left under on-action and
   // never fire, since selection is the only event it ever sees.
   return !span.get('transclude') &&
-    (span.has(BARE_MUTATION_KEY) || span.has('on-select') || span.has('on-deselect'));
+    (span.has(BARE_MUTATION_KEY) || span.has('on-select') || span.has('on-deselect') || span.has('slide'));
 }
 
 export function isListbox(

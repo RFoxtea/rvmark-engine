@@ -74,3 +74,10 @@ test('a label of checkboxes builds no listbox', () => {
   const spans = new Map([[1, parseInlineSpanParams('toggle; set &x = "1"')]]);
   assert.equal(isListbox(new Multimap(), spans), false);
 });
+
+test('targetless {slide} span is an option by inference and builds a listbox', () => {
+  assert.equal(kind('slide: 3.1/0/ABC/circle/F'), true);
+  assert.equal(kind('slide: 3.1/0/ABC/circle/F', nodeAttrs('listbox-volatile')), true);
+  const spans = new Map([[1, parseInlineSpanParams('slide: 3.1/0/ABC/circle/F')]]);
+  assert.equal(isListbox(new Multimap(), spans), true);
+});

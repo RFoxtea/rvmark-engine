@@ -21,6 +21,7 @@
 
 import { Multimap } from '../shared/multimap.js';
 import { assignOrdinals } from '../shared/parser.js';
+import { quoteValue } from '../shared/attr-parser.js';
 import type { SourceNode, SourceFile, Head, Tag, OriginDef } from '../shared/parser.js';
 import { TagDef } from '../shared/parser.js';
 
@@ -170,6 +171,8 @@ export interface SpanSpec {
   state?:      string | string[];
   /** '=> ref' transclusion target (without the '=>'). */
   transclude?: string;
+  /** Fragment override for the enclosing sidepanel (`slide: <fragment-id>`). */
+  slide?:      string;
   /** Marks the span an option (`option`). */
   option?:     boolean;
   /** Marks the span a manual toggle (`toggle`). Only needed to opt out of a
@@ -195,6 +198,7 @@ export function span(text: string, spec: SpanSpec = {}): string {
     for (const s of Array.isArray(spec.state) ? spec.state : [spec.state]) params.push(s);
   }
   if (spec.transclude != null) params.push(`=> ${spec.transclude}`);
+  if (spec.slide != null) params.push(`slide: ${quoteValue(spec.slide)}`);
   if (spec.option) params.push('option');
   if (spec.toggle) params.push('toggle');
   if (spec.class != null) params.push(`class: ${spec.class}`);

@@ -329,7 +329,7 @@ export function parseInlineSpanParams(raw: string): ParsedSpanAttrs {
 let _spanReserved: Set<string> | null = null;
 function spanReserved(): Set<string> {
   return _spanReserved ??= new Set([
-    'option', 'selected', 'index', 'transclude', 'href', 'img', 'ruby',
+    'option', 'selected', 'index', 'transclude', 'slide', 'href', 'img', 'ruby',
     'class', 'style', 'color', 'role', 'show-when', 'toggle', 'dark-mode',
     ...STATE_EVENT_ATTRS,
   ]);
@@ -367,7 +367,7 @@ function renderInlineSpan(token: any, label: string): string {
     // Targetless: a checkbox (§6). role/aria-checked are stamped at wiring
     // time by wireSpanCheckboxes, which owns its on/off state.
     classes.push(INTERACTIVE_SPAN_CLASSES.checkbox);
-  } else if (attrs.has('option') || attrs.has('on-action')) {
+  } else if (attrs.has('option') || attrs.has('on-action') || (attrs.has('slide') && !attrs.has('transclude') && !attrs.has('toggle'))) {
     classes.push(INTERACTIVE_SPAN_CLASSES.option);
     role = 'option';
   } else if (attrs.has('transclude') || attrs.has('toggle')) {

@@ -339,10 +339,20 @@ test('slide replaces any existing fragment on the sidepanel ref', () => {
   const doc = resolveFile(parse([
     '- {#deck; sidepanel: ./deck.html#intro; slide: 1} Deck',
     '  - {#s2; slide: 2} Slide 2',
+    '  - {#clear; slide: ""} Clear',
   ].join('\n')), EMPTY_HEAD);
 
   assert.equal(doc.nodeMap['deck'].sidepanel.rawRef, './deck.html#1');
   assert.equal(doc.nodeMap['s2'].sidepanel.rawRef, './deck.html#2');
+  assert.equal(doc.nodeMap['clear'].sidepanel.rawRef, './deck.html');
+  assert.equal(
+    sidepanelConfigOf({ rvNode: doc.nodeMap['s2'], spanSlide: '2/step-a' }).rawRef,
+    './deck.html#2/step-a',
+  );
+  assert.equal(
+    sidepanelConfigOf({ rvNode: doc.nodeMap['s2'], spanSlide: null }).rawRef,
+    './deck.html#2',
+  );
 });
 
 test('parseSidepanelKey normalizes relative paths and separates document from hash', () => {

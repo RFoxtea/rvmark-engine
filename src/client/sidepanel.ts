@@ -31,6 +31,7 @@ import { prerootFrame, StateRelay, buildStatePass } from './state.js';
 import { postGuestMode, broadcastPreroot, prerootDeclareMsg, prerootSetMsg, prerootDeleteMsg, wireRelay, registerThemeIframe, unregisterThemeIframe } from './iframe-host.js';
 import { RenderNode } from './render-node.js';
 import { sidepanelSplitAttach, sidepanelSplitDetach } from './sidepanel-split.js';
+import { withFragment } from '../shared/inherited.js';
 import type { NodeAttrs, RvNode } from '../shared/parser.js';
 
 export interface SidepanelConfig {
@@ -215,14 +216,39 @@ export function parseSidepanelKey(rawRef: string, sourceFileAddress: string): { 
 // This is also the only well-defined choice: {sidepanel} is inherited down the
 // source tree, so a node can hold a sidepanel whose declaring ancestor was never
 // rendered and therefore has no frame to bind against.
+function _replaceFragment(iframe: HTMLIFrameElement, hash: string): void {
+  const baseSrc = iframe.src.split('#')[0];
+  // A bare `baseSrc` (no `#`) is a document navigation in the HTML spec and
+  // reloads the iframe; trailing `#` keeps it a fragment navigation (`hash === ''`)
+  // so `hashchange` fires in place. `location.replace` avoids pushing a session
+  // history entry per option span; cross-origin guests throw and fall back to `src`.
+  const nextUrl = `${baseSrc}${hash || '#'}`;
+  try {
+    iframe.contentWindow!.location.replace(nextUrl);
+  } catch {
+    iframe.src = nextUrl;
+  }
+}
+
 export async function sidepanelOpen(
   rawRef:         string,
   sourceFileAddress: string,
   triggerRn:      RenderNode | null,
   attrs:          NodeAttrs,
 ): Promise<void> {
-  // Already showing this trigger — nothing to do.
-  if (triggerRn && _currentTriggerRn === triggerRn) return;
+  const key = parseSidepanelKey(rawRef, sourceFileAddress);
+
+  // Same trigger node: nothing to do unless an inline `{slide: …}` span changed
+  // the fragment, in which case navigate the fragment in place without touching
+  // the state relay.
+  if (triggerRn && _currentTriggerRn === triggerRn) {
+    if (_currentHash !== key.hash && _panel) {
+      const iframe = _panel.querySelector<HTMLIFrameElement>('.sidepanel-iframe');
+      if (iframe) _replaceFragment(iframe, key.hash);
+      _currentHash = key.hash;
+    }
+    return;
+  }
 
   // Same sidepanel target, different node under the same scope — keep the iframe
   // in place and only rewire the state relay to that node's frame.
@@ -232,12 +258,10 @@ export async function sidepanelOpen(
   // from the index and "../viewer.html" from a subdirectory, and comparing the
   // raw spellings rebuilds the iframe on every crossing — reloading the guest
   // and flashing its idle state between two nodes that share a panel.
-  const key = parseSidepanelKey(rawRef, sourceFileAddress);
   if (triggerRn && _currentDocKey === key.docKey && _panel) {
     const iframe = _panel.querySelector<HTMLIFrameElement>('.sidepanel-iframe');
     if (iframe && _currentHash !== key.hash) {
-      const baseSrc = iframe.src.split('#')[0];
-      iframe.src = `${baseSrc}${key.hash}`;
+      _replaceFragment(iframe, key.hash);
       _currentHash = key.hash;
     }
     const win    = iframe?.contentWindow ?? null;
@@ -314,11 +338,12 @@ export function sidepanelCurrentTrigger(): RenderNode | null {
 // transcluded into a page picked up that page's sidepanel rather than its own.
 // Exported for tests: it reads only `rvNode`, so it is exercisable without
 // a DOM. Callers in this module pass a real RenderNode.
-export function sidepanelConfigOf(rn: { rvNode: RvNode }): SidepanelConfig | null {
+export function sidepanelConfigOf(rn: { rvNode: RvNode; spanSlide?: string | null }): SidepanelConfig | null {
   const scope = rn.rvNode.sidepanel;
   if (!scope) return null;
+  const rawRef = rn.spanSlide != null ? withFragment(scope.rawRef, rn.spanSlide) : scope.rawRef;
   return {
-    rawRef:            scope.rawRef,
+    rawRef,
     // Inheritance never crosses a file, so this node's file is the one that
     // declared the scope — which is what the ref resolves against.
     sourceFileAddress: rn.rvNode.pageAddress,

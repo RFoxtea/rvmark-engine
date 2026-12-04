@@ -313,6 +313,10 @@ export class RenderNode {
 
   readonly state: StateFrame;
 
+  // Fragment override set by the currently selected option span on this node,
+  // or null when no option (or an option without `slide:`) is selected.
+  spanSlide: string | null = null;
+
 
   // Called by the parent slot when this node is destroyed, to clear slot.live.
   _onVacate: (() => void) | null = null;
