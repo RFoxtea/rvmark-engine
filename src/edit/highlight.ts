@@ -51,6 +51,7 @@ export interface HighlightState {
   awaitFence: boolean;    // the last non-blank line was a node line
   fenceCh: string | null; fenceLen: number; fenceIndent: string;  // open body fence
   innerCh: string | null; innerLen: number;                       // markdown code fence in a body
+  innerMath: boolean;                                             // multi-line $$ math block in a body
   part: Part;             // where on a node line
   attr: AttrAfter | null; // inside {…}: what follows it
   depth: number; lead: boolean; colon: boolean; seg: Seg;
@@ -66,6 +67,7 @@ export function startState(): HighlightState {
     front: 'start', head: true, headBrace: false, awaitFence: false,
     fenceCh: null, fenceLen: 0, fenceIndent: '',
     innerCh: null, innerLen: 0,
+    innerMath: false,
     part: 'label', attr: null,
     depth: 0, lead: true, colon: false, seg: null,
     close: -1, after: null, def: false, declare: false, kind: 'label',
@@ -299,6 +301,7 @@ function classify(line: string, state: HighlightState): Kind {
     if (m) {
       state.fenceCh = m[2][0]; state.fenceLen = m[2].length; state.fenceIndent = m[1];
       state.innerCh = null;
+      state.innerMath = false;
       return 'fence';
     }
   }
@@ -309,6 +312,11 @@ function classify(line: string, state: HighlightState): Kind {
 
 function body(c: Cursor, state: HighlightState): Result {
   if (c.pos === 0) {
+    if (state.innerMath) {
+      if (/\$\$[ \t]*$/.test(c.s)) state.innerMath = false;
+      c.skipToEnd();
+      return 'code';
+    }
     if (state.innerCh) {
       const m = c.s.match(CLOSE_RE);
       if (m && m[2][0] === state.innerCh && m[2].length >= state.innerLen) state.innerCh = null;
@@ -317,6 +325,11 @@ function body(c: Cursor, state: HighlightState): Result {
     }
     const m = c.s.match(FENCE_RE);
     if (m) { state.innerCh = m[2][0]; state.innerLen = m[2].length; c.skipToEnd(); return 'punctuation'; }
+    if (/^[ \t]*\$\$(?![^\n]*\$\$)/.test(c.s)) {
+      state.innerMath = true;
+      c.skipToEnd();
+      return 'code';
+    }
   }
   if (state.attr) return attrs(c, state);
   return inline(c, state);

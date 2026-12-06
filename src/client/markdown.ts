@@ -145,10 +145,10 @@ function sanitizeMdInline(html: string): string {
 const mathBlockExtension = {
   name: 'mathBlock',
   level: 'block' as const,
-  start(src: string) { return src.indexOf('$$'); },
+  start(src: string) { return src.match(/^[ \t]*\$\$/m)?.index ?? -1; },
   tokenizer(src: string) {
-    const m = src.match(/^\$\$\n([\s\S]*?)\n\$\$/);
-    if (m) return { type: 'mathBlock', raw: m[0], math: m[1] };
+    const m = src.match(/^[ \t]*\$\$((?:[^$]|\$(?!\$))+?)\$\$[ \t]*(?:\n|$)/);
+    if (m) return { type: 'mathBlock', raw: m[0], math: m[1].trim() };
   },
   // renderer is overridden per-instance below
 };
