@@ -9,7 +9,7 @@ test('frontmatter scalars become meta, as strings', () => {
   assert.equal(f.head.meta.get('rvmark'), '2');
   assert.equal(f.head.meta.get('title'), '1984');
   assert.equal(f.head.meta.get('author'), 'Some: One');
-  assert.equal(f.head.origins['@rv'].url, 'https://x.example/');
+  assert.equal(f.head.origins['@rv'].urls[0], 'https://x.example/');
   assert.equal(f.roots.length, 1);
 });
 

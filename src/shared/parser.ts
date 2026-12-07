@@ -110,6 +110,7 @@ export interface SourceNode {
   label:      string;
   bodyLines:  string[];
   children:   SourceNode[];
+  line?:      number;
 }
 
 // Resolved node — SourceNode with its inherited properties fully computed.
@@ -345,6 +346,7 @@ export function parse(src: string): SourceFile {
     tags: Tag[];
     label: string;
     bodyLines: string[];
+    line: number;
   }
   const sourceNodes: ParseRawNode[] = [];
   // Indent stack: array of indent strings seen so far (index 0 = root = "")
@@ -375,7 +377,7 @@ export function parse(src: string): SourceFile {
       const auto = ordinal === '-' || ordinal === '*';
 
       const { attrs, tags, label } = extractAttrs(m[4]);
-      const node: ParseRawNode = { depth, ordinal, auto, attrs, tags, label, bodyLines: [] };
+      const node: ParseRawNode = { depth, ordinal, auto, attrs, tags, label, bodyLines: [], line: i + 1 };
       sourceNodes.push(node);
       i++;
       // Collect a multiline body delimited by a fenced code block (```+ or ~~~+),
@@ -450,6 +452,7 @@ export function parse(src: string): SourceFile {
       label: praw.label,
       bodyLines: praw.bodyLines,
       children: [],
+      line: praw.line,
     };
     if (stack.length) {
       stack[stack.length - 1].node.children.push(node);
