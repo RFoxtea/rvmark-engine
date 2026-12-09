@@ -16,10 +16,12 @@
  */
 
 import { parse, resolveFile } from '../shared/parser.js';
-import type { SourceFile, Head, OriginDef, TagDef } from '../shared/parser.js';
+import type { SourceFile, Head } from '../shared/parser.js';
 import { Multimap } from '../shared/multimap.js';
 import { RvFile } from './rv-file.js';
 import { addressToFile, addressOrigin, RVMARK_SEGMENT, RV_EXT, stripRvExt } from '../shared/shared.js';
+import { c3Linearize } from '../shared/c3.js';
+import { dirIndexChain, resolveExtendsRef, mergeInheritedHeads } from '../shared/head-inherit.js';
 
 // ── Source acquisition ────────────────────────────────────────────────────────
 // getRvmarkSource is the abstraction step 7 (adapters) extends: today there are
@@ -149,43 +151,66 @@ function inheritedHeadKey(address: string): string {
   return addressOrigin(address) + '|' + dir + (isOwnIndex ? '|self' : '');
 }
 
-function resolveInheritedHead(address: string): Promise<Head> {
+function resolveInheritedHead(address: string, raw?: SourceFile): Promise<Head> {
   const key = stripFragment(address);
-  const cacheKey = inheritedHeadKey(key);
+  const file = addressToFile(key);
+  const origin = addressOrigin(key);
+  const hasExtends = raw?.head.meta.has('extends') ?? false;
+  const cacheKey = hasExtends && file ? `${origin}|file|${file}` : inheritedHeadKey(key);
   if (inheritedHeadCache.has(cacheKey)) return inheritedHeadCache.get(cacheKey)!;
 
   const p = (async (): Promise<Head> => {
-    const origin = addressOrigin(key);
-    const file = addressToFile(key);
     if (!file) return { meta: new Multimap(), tagDefs: {}, origins: {} };
 
-    const parts = file.split('/');
-    const chain: string[] = ['index' + RV_EXT];
-    for (let i = 0; i < parts.length - 1; i++) {
-      chain.push(parts.slice(0, i + 1).join('/') + '/index' + RV_EXT);
+    const loaded = new Map<string, SourceFile>();
+    const parentsOf = new Map<string, string[]>();
+    const seen = new Set<string>();
+    if (raw) loaded.set(file, raw);
+
+    async function ensureLoaded(f: string, requiredBy?: string): Promise<SourceFile | null> {
+      if (loaded.has(f)) return loaded.get(f)!;
+      try {
+        const sf = await fetchRawFile(origin + RVMARK_SEGMENT + f);
+        loaded.set(f, sf);
+        return sf;
+      } catch (_) {
+        if (requiredBy) {
+          throw new Error(`rvmark: '${requiredBy}' extends missing file '${f}'`);
+        }
+        return null;
+      }
     }
 
-    const mergedMeta = new Multimap();
-    const mergedTagDefs: Record<string, TagDef> = {};
-    const mergedOrigins: Record<string, OriginDef> = {};
-    for (const indexFile of chain) {
-      if (indexFile === file) continue;
-      const indexAddress = origin + RVMARK_SEGMENT + indexFile;
-      try {
-        const raw = await fetchRawFile(indexAddress);
-        for (const [k, v] of raw.head.meta.allEntries()) mergedMeta.append(k, v);
-        // withSource is the step this merge used to skip: a def carried out of
-        // the file that wrote it has to say so, or its relative addresses get
-        // read against whichever file happens to use the tag.
-        for (const [name, def] of Object.entries(raw.head.tagDefs))
-          mergedTagDefs[name] = def.withSource(indexAddress);
-        Object.assign(mergedOrigins, raw.head.origins);
-      } catch (_) { /* missing index — fine */ }
+    async function collect(f: string, requiredBy?: string): Promise<void> {
+      if (seen.has(f)) return;
+      seen.add(f);
+      const sf = await ensureLoaded(f, requiredBy);
+      if (!sf) { parentsOf.set(f, []); return; }
+
+      if (sf.head.meta.has('extends')) {
+        const targets = sf.head.meta.getAll('extends')
+          .filter(v => v !== '')
+          .map(ref => resolveExtendsRef(ref, f));
+        parentsOf.set(f, targets);
+        await Promise.all(targets.map(t => collect(t, f)));
+      } else {
+        const chain = dirIndexChain(f);
+        const results = await Promise.all(chain.map(async idx => ({ idx, sf: await ensureLoaded(idx) })));
+        const existing = results.filter(r => r.sf !== null).map(r => r.idx);
+        parentsOf.set(f, existing);
+        await Promise.all(existing.map(t => collect(t)));
+      }
     }
-    return { meta: mergedMeta, tagDefs: mergedTagDefs, origins: mergedOrigins };
+
+    await collect(file);
+    const ancestors = c3Linearize(file, f => parentsOf.get(f) ?? [], 'page inheritance')
+      .slice(0, -1)
+      .map(anc => ({ address: origin + RVMARK_SEGMENT + anc, head: loaded.get(anc)!.head }));
+    return mergeInheritedHeads(ancestors);
   })();
 
   inheritedHeadCache.set(cacheKey, p);
+  p.catch(() => inheritedHeadCache.delete(cacheKey));
   return p;
 }
 
@@ -199,10 +224,8 @@ function loadResolvedFile(address: string): Promise<RvFile> {
   if (rvFileCache.has(key)) return rvFileCache.get(key)!;
 
   const p = (async (): Promise<RvFile> => {
-    const [raw, inheritedHead] = await Promise.all([
-      fetchRawFile(key),
-      resolveInheritedHead(key),
-    ]);
+    const raw = await fetchRawFile(key);
+    const inheritedHead = await resolveInheritedHead(key, raw);
     const resolved = resolveFile(raw, inheritedHead);
     const file = addressToFile(key) ?? '';
     return new RvFile(resolved.nodeMap, resolved.roots, resolved.head, file, key);

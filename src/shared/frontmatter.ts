@@ -17,13 +17,14 @@
  *   writeFrontmatter(meta, raw?) → YAML text, edited in place when `raw` is given
  */
 
-import { parseDocument, isMap, isScalar, Scalar, Document, YAMLMap } from 'yaml';
+import { parseDocument, isMap, isScalar, isSeq, Scalar, Document, YAMLMap, YAMLSeq } from 'yaml';
 import { Multimap } from './multimap.js';
 
 export const EDITION = 2;
 export const EDITION_KEY = 'rvmark';
 
 const FLAG_KEYS = new Set(['draft', 'searchable', 'no-keymap']);
+const LIST_KEYS = new Set(['extends']);
 
 const OPEN_RE  = /^---[ \t]*$/;
 const CLOSE_RE = /^(?:---|\.\.\.)[ \t]*$/;
@@ -53,6 +54,12 @@ function scalarEntries(doc: Document): Array<[string, string]> {
     const key = String(pair.key.value);
     const v = pair.value;
     if (v === null) { out.push([key, '']); continue; }
+    if (LIST_KEYS.has(key) && isSeq(v)) {
+      const items = v.items.filter(isScalar).map(item => String(item.value ?? ''));
+      if (items.length === 0) out.push([key, '']);
+      else for (const item of items) out.push([key, item]);
+      continue;
+    }
     if (!isScalar(v)) continue;
     const text = String(v.value ?? '');
     if (FLAG_KEYS.has(key) && v.type === Scalar.PLAIN) {
@@ -91,10 +98,25 @@ export function writeFrontmatter(meta: Multimap, raw?: string): string {
   if (!isMap(doc.contents)) doc.contents = new YAMLMap();
   const map = doc.contents as YAMLMap;
 
-  const before = new Map(scalarEntries(doc));
+  const before = new Multimap(scalarEntries(doc));
   let dirty = false;
   for (const key of before.keys()) if (!meta.has(key)) { map.delete(key); dirty = true; }
   for (const key of meta.keys()) {
+    if (LIST_KEYS.has(key)) {
+      const want = meta.getAll(key);
+      const have = before.getAll(key);
+      if (want.length !== have.length || want.some((v, i) => v !== have[i])) {
+        if (want.length === 1) {
+          map.set(new Scalar(key), scalarFor(key, want[0]));
+        } else {
+          const seq = new YAMLSeq();
+          for (const v of want) seq.add(scalarFor(key, v));
+          map.set(new Scalar(key), seq);
+        }
+        dirty = true;
+      }
+      continue;
+    }
     const val = meta.get(key)!;
     if (before.get(key) !== val) { map.set(new Scalar(key), scalarFor(key, val)); dirty = true; }
   }

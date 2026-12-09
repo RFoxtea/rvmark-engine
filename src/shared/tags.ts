@@ -23,6 +23,26 @@ import type { Tag, TagDef, TagProps, NodeAttrs } from './parser.js';
 import { Multimap } from './multimap.js';
 import { isAddressAttr } from './node-types.js';
 import { absolutiseRef } from './shared.js';
+import { c3Linearize } from './c3.js';
+
+/**
+ * Compute the C3 linearization of `name` (plus any `inlineExtends`), returned
+ * in emission order: base-most ancestor first, `name` last.
+ */
+export function resolveTagAncestors(
+  name: string,
+  sourceTagDefs?: Record<string, TagDef>,
+  inlineExtends: string[] = [],
+): string[] {
+  return c3Linearize(
+    name,
+    tag => [
+      ...(sourceTagDefs?.[tag]?.getAll('extends') ?? []),
+      ...(tag === name ? inlineExtends : []),
+    ],
+    'tag inheritance',
+  );
+}
 
 /**
  * A tag's name and inline props → the props it renders with.
@@ -33,17 +53,30 @@ import { absolutiseRef } from './shared.js';
  */
 export function resolveTagDef(name: string, inlineProps: TagProps, sourceTagDefs?: Record<string, TagDef>): TagProps {
   const def = new Multimap();
-  const base = sourceTagDefs?.[name];
-  // A def's own props are made absolute against the file that declared them —
-  // the same rule the node.* namespace follows in resolveShape, applied here
-  // because these props stay on the chip rather than moving to the node.
-  //
-  // Inline props are not: those are written at the use site, so `[Tag {href:
-  // ./x}]` means './x' relative to the file doing the using, and the reader
-  // resolves it against its own document as it always has.
-  if (base) for (const [k, v] of base.allEntries())
-    def.append(k, base.declaredIn && isAddressAttr(k) ? absolutiseRef(v, base.declaredIn) : v);
-  for (const [k, v] of inlineProps.allEntries()) def.append(k, v);
+  const chain = resolveTagAncestors(name, sourceTagDefs, inlineProps.getAll('extends'));
+
+  for (const ancName of chain) {
+    const base = sourceTagDefs?.[ancName];
+    // A def's own props are made absolute against the file that declared them —
+    // the same rule the node.* namespace follows in resolveShape, applied here
+    // because these props stay on the chip rather than moving to the node.
+    if (base) {
+      for (const [k, v] of base.allEntries()) {
+        if (k === 'extends') continue;
+        def.append(k, base.declaredIn && isAddressAttr(k) ? absolutiseRef(v, base.declaredIn) : v);
+      }
+    }
+    if (ancName !== name && ancName.startsWith('.') && !def.has('internal') && !def.has('label')) {
+      def.append('internal', '');
+    }
+  }
+
+  // Inline props are not absolutised: those are written at the use site, so
+  // `[Tag {href: ./x}]` means './x' relative to the file doing the using.
+  for (const [k, v] of inlineProps.allEntries()) {
+    if (k === 'extends') continue;
+    def.append(k, v);
+  }
   if (name.startsWith('.') && !def.has('internal') && !def.has('label')) def.append('internal', '');
   return def;
 }

@@ -15,7 +15,7 @@
 
 import type { RvNode, Tag, TagDef, Head, FileMeta, NodeAttrs, Reserved } from '../shared/parser.js';
 import { resolveMediaAddress, absolutiseRef, absolutiseTranscludeList } from '../shared/shared.js';
-import { tagsNodeAttrs, mergeNodeAttrs, resolveTagDef } from '../shared/tags.js';
+import { tagsNodeAttrs, mergeNodeAttrs, resolveTagDef, resolveTagAncestors } from '../shared/tags.js';
 import { isAddressAttr } from '../shared/node-types.js';
 import '../types/declare.js';
 import { Multimap } from '../shared/multimap.js';
@@ -142,11 +142,19 @@ export class RvFile {
     // Where a tag-contributed value was written, by attr name. A def with no
     // declaredIn was written in this file, which is already the default.
     const fromTag = new Map<string, string>();
-    for (const { name } of tags) {
-      const def = this.head.tagDefs[name];
-      if (!def?.declaredIn) continue;
-      for (const [k] of def.allEntries()) {
-        if (k.startsWith('node.')) fromTag.set(k.slice(5), def.declaredIn);
+    for (const { name, props } of tags) {
+      for (const ancName of resolveTagAncestors(name, this.head.tagDefs, props.getAll('extends'))) {
+        const def = this.head.tagDefs[ancName];
+        if (!def) continue;
+        for (const [k] of def.allEntries()) {
+          if (!k.startsWith('node.')) continue;
+          const attr = k.slice(5);
+          if (def.declaredIn) fromTag.set(attr, def.declaredIn);
+          else fromTag.delete(attr);
+        }
+      }
+      for (const [k] of props.allEntries()) {
+        if (k.startsWith('node.')) fromTag.delete(k.slice(5));
       }
     }
 

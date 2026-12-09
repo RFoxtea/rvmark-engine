@@ -116,3 +116,89 @@ test('tag supplies meta.author used by the footer', () => {
   assert.equal(resolveFirstTag('child-tagged').get('meta.author'), 'AI Author');
   assert.equal(resolveFirstTag('child-global-ai').get('meta.author'), 'Global AI Author');
 });
+
+// ── Tag inheritance (extends) ─────────────────────────────────────────────────
+
+test('subtag inherits props and node.* attrs, with child overriding parent', () => {
+  const src = parse([
+    '[Base {color: blue; tip: base tip; node.bullet: !; meta.kind: note}]',
+    '[Child {extends: Base; color: red}]',
+    '',
+    '1. [Child] Item',
+  ].join('\n'));
+  const [tag] = src.roots[0].tags;
+  const resolved = resolveTagDef(tag.name, tag.props, src.head.tagDefs);
+  assert.equal(resolved.get('color'), 'red');
+  assert.equal(resolved.get('tip'), 'base tip');
+  assert.equal(resolved.get('meta.kind'), 'note');
+  assert.equal(resolved.has('extends'), false);
+
+  const nodeAttrs = tagsNodeAttrs(src.roots[0].tags, src.head.tagDefs);
+  assert.equal(nodeAttrs.get('bullet'), '!');
+});
+
+test('multiple inheritance gives later extends precedence and accumulates multimap attrs', () => {
+  const src = parse([
+    '[A {color: red; class: cls-a}]',
+    '[B {color: blue; class: cls-b}]',
+    '[C {extends: A; extends: B; class: cls-c}]',
+  ].join('\n'));
+  const resolved = resolveTagDef('C', new Multimap(), src.head.tagDefs);
+  assert.equal(resolved.get('color'), 'blue');
+  assert.deepEqual(resolved.getAll('class'), ['cls-a', 'cls-b', 'cls-c']);
+});
+
+test('diamond inheritance preserves local precedence via C3 linearization', () => {
+  const src = parse([
+    '[.danger {color: red}]',
+    '[.subtle {color: gray}]',
+    '[.warn {extends: .danger; color: orange}]',
+    '[.muted-danger {extends: .subtle; extends: .danger}]',
+    '[.both {extends: .warn; extends: .muted-danger}]',
+  ].join('\n'));
+  const resolved = resolveTagDef('.both', new Multimap(), src.head.tagDefs);
+  // .warn's orange overrides .danger's red; .subtle's gray never overrides .danger.
+  assert.equal(resolved.get('color'), 'orange');
+});
+
+test('cyclic and inconsistent tag inheritance throw', () => {
+  const cyclic = parse('[A {extends: B}]\n[B {extends: A}]');
+  assert.throws(() => resolveTagDef('A', new Multimap(), cyclic.head.tagDefs), /cyclic/);
+
+  const inconsistent = parse([
+    '[X {}]',
+    '[Y {}]',
+    '[A {extends: X; extends: Y}]',
+    '[B {extends: Y; extends: X}]',
+    '[C {extends: A; extends: B}]',
+  ].join('\n'));
+  assert.throws(() => resolveTagDef('C', new Multimap(), inconsistent.head.tagDefs), /inconsistent/);
+});
+
+test('internal is inherited from .dot parent and can be overridden with internal: false', () => {
+  const src = parse([
+    '[.hidden-base {color: blue}]',
+    '[sub-hidden {extends: .hidden-base}]',
+    '[sub-visible {extends: .hidden-base; internal: false}]',
+    '[.dot-visible {extends: .hidden-base; internal: false}]',
+  ].join('\n'));
+
+  const hidden = resolveTagDef('sub-hidden', new Multimap(), src.head.tagDefs);
+  assert.ok(hidden.has('internal') && hidden.get('internal') !== 'false');
+
+  const visible = resolveTagDef('sub-visible', new Multimap(), src.head.tagDefs);
+  assert.equal(visible.get('internal'), 'false');
+
+  const dotVisible = resolveTagDef('.dot-visible', new Multimap(), src.head.tagDefs);
+  assert.equal(dotVisible.get('internal'), 'false');
+});
+
+test('inherited address props absolutise against the ancestor declaring file', () => {
+  const rootDefs = parse('[Base {href: ./guide.html}]').head.tagDefs;
+  const mergedDefs = {
+    Base: rootDefs.Base.withSource('/_rvmark/sub/index.rvmark'),
+    ...parse('[Sub {extends: Base}]').head.tagDefs,
+  };
+  const resolved = resolveTagDef('Sub', new Multimap(), mergedDefs);
+  assert.equal(resolved.get('href'), '/sub/guide.html');
+});

@@ -14,8 +14,9 @@ import { ENGINE_VERSION } from '../shared/version.js';
 import { fileToUrlStem, resolveAddress, resolveRef, resolveMediaAddress, addressToFile, addressToSlug, addressToHref, parseTranscludeEntry, RV_EXT, isRvFile, stripRvExt, toRvFile } from '../shared/shared.js';
 import { defaultTypeName } from '../shared/node-types.js';
 import { parse, resolveFile } from '../shared/parser.js';
-import type { RvNode, NodeAttrs, ResolvedTag, TagDef, OriginDef, SourceFile } from '../shared/parser.js';
-import { Multimap } from '../shared/multimap.js';
+import type { RvNode, NodeAttrs, ResolvedTag, SourceFile } from '../shared/parser.js';
+import { c3Linearize } from '../shared/c3.js';
+import { dirIndexChain, resolveExtendsRef, mergeInheritedHeads, PATH_VALUED_META } from '../shared/head-inherit.js';
 import { factoryGet } from '../client/render-node.js';
 import { RvFile } from '../envoy/rv-file.js';
 import { staticRenderBullet, staticBulletProps } from '../types/text.js';
@@ -112,38 +113,39 @@ export function renderSite(input: RenderSiteInput): Map<string, string> {
   // Adding a path-valued key is one registration here. Each value passes
   // resolution exactly once — resolveMediaAddress is not idempotent
   // ('/_rvmark/x' → '/_rvmark/_rvmark/x').
-  const PATH_VALUED_META = new Set(['card-img']);
+
 
   // ── Inherited head from ancestor index.rvmark files ──────────────────────────
 
   function resolveInheritedHead(relPath: string) {
-  const parts = relPath.split('/');
-  const chain = ['index' + RV_EXT];
-  for (let i = 0; i < parts.length - 1; i++) {
-    chain.push(parts.slice(0, i + 1).join('/') + '/index' + RV_EXT);
-  }
+    const findSourcePath = (p: string): string | null => {
+      if (sourceFiles.has(p)) return p;
+      const legacy = stripRvExt(p) + '.rvmark';
+      return sourceFiles.has(legacy) ? legacy : null;
+    };
+    const getParents = (file: string): string[] => {
+      const sf = sourceFiles.get(file);
+      if (!sf) return [];
+      if (sf.head.meta.has('extends')) {
+        return sf.head.meta.getAll('extends')
+          .filter(v => v !== '')
+          .map(ref => {
+            const target = resolveExtendsRef(ref, file);
+            const found = findSourcePath(target);
+            if (!found) {
+              throw new Error(`rvmark: '${file}' extends missing file '${target}'`);
+            }
+            return found;
+          });
+      }
+      return dirIndexChain(file).map(findSourcePath).filter((p): p is string => p !== null);
+    };
 
-  const mergedMeta = new Multimap();
-  const mergedTagDefs: Record<string, TagDef> = {};
-  const mergedOrigins: Record<string, OriginDef> = {};
-  for (const indexPath of chain) {
-    if (indexPath === relPath) continue;
-    const p = sourceFiles.get(indexPath);
-    if (!p) continue;
-    // RvFile.resolveMediaUrl is the method for this, but the ancestor's
-    // RvFile is not built yet — the merge feeds the very pass that builds
-    // it. Same resolution against the same address it would use.
-    const ancestorAddress = mountPath + indexPath;
-    for (const [k, v] of p.head.meta.allEntries())
-      mergedMeta.append(k, PATH_VALUED_META.has(k) ? (resolveMediaAddress(v, ancestorAddress) ?? v) : v);
-    // withSource is the step this merge used to skip: a def carried out of the
-    // file that wrote it has to say so, or its relative addresses get read
-    // against whichever file happens to use the tag.
-    for (const [name, def] of Object.entries(p.head.tagDefs))
-      mergedTagDefs[name] = def.withSource(ancestorAddress);
-    Object.assign(mergedOrigins, p.head.origins);
-  }
-  return { meta: mergedMeta, tagDefs: mergedTagDefs, origins: mergedOrigins };
+    const ancestors = c3Linearize(relPath, getParents, 'page inheritance')
+      .slice(0, -1)
+      .map(p => ({ address: mountPath + p, head: sourceFiles.get(p)!.head }));
+    return mergeInheritedHeads(ancestors);
+
 }
 
 // ── Reserved-namespace validation ─────────────────────────────────────────────
@@ -406,7 +408,7 @@ function transclusionHref(val: string, address: string | null) {
 function buildStaticTagChips(tags: ResolvedTag[]) {
   return tags
     .map(({ name, def }: ResolvedTag) => {
-      if (def.has('internal')) return '';
+      if (def.has('internal') && def.get('internal') !== 'false') return '';
       const color = def.get('color');
       const tip   = def.get('tip');
       const href  = def.get('href');

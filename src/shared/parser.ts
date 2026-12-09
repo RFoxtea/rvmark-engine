@@ -556,7 +556,9 @@ export function resolveFile(sourceFile: SourceFile, inheritedHead: Head): {
   const resolvedTagDefs: Record<string, TagDef> = { ...inheritedHead.tagDefs, ...sourceFile.head.tagDefs };
   const resolvedOrigins: Record<string, OriginDef> = { ...inheritedHead.origins, ...sourceFile.head.origins };
   const fileMeta: FileMeta = new Multimap(inheritedHead.meta.allEntries());
-  for (const [k, v] of sourceFile.head.meta.allEntries()) fileMeta.append(k, v);
+  for (const [k, v] of sourceFile.head.meta.allEntries()) {
+    if (k !== 'extends') fileMeta.append(k, v);
+  }
   const head: Head = { meta: fileMeta, tagDefs: resolvedTagDefs, origins: resolvedOrigins };
   const nodeMap: Record<string, RvNode> = {};
 

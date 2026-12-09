@@ -18,7 +18,7 @@ import type { ResolvedTag } from '../shared/parser.js';
 export function buildTagChips(tags: ResolvedTag[]): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const { name, def } of tags) {
-    if (def.has('internal')) continue;
+    if (def.has('internal') && def.get('internal') !== 'false') continue;
 
     const href  = def.get('href');
     const label = def.get('label');
