@@ -9,6 +9,7 @@ declareType({
     { name: 'end',   type: 'number'  },
     { name: 'loop',     type: 'flag'    },
     { name: 'controls', type: 'enum'    },
+    { name: 'autoplay', type: 'enum'    },
     ...BOX,
   ],
 });

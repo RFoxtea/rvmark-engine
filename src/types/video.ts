@@ -157,6 +157,7 @@ class VideoTypeHandler extends BaseTypeHandler {
     const clip = resolveClip(attrs, null);
     const loop = attrs.has('loop');
     const controls = attrs.get('controls') !== 'false';
+    const autoplay = attrs.has('autoplay') && attrs.get('autoplay') !== 'false';
 
     // Author box overrides; each branch applies them to its own wrap, which the
     // stylesheet has already given a default ratio.
@@ -180,6 +181,10 @@ class VideoTypeHandler extends BaseTypeHandler {
         video.src = withMediaFragment(fileUrl, clip);
         video.controls = controls;
         video.loop = loop;
+        if (autoplay) {
+          video.autoplay = true;
+          video.muted = true;
+        }
         video.preload = 'metadata';
         video.playsInline = true;
         // Don't leak the visitor's Referer to third-party video hosts.
@@ -316,10 +321,11 @@ const videoFactory: NodeTypeFactory = {
     const clip = resolveClip(node.attrs, null);
     const loop = node.attrs.has('loop');
     const controls = node.attrs.get('controls') !== 'false';
+    const autoplay = node.attrs.has('autoplay') && node.attrs.get('autoplay') !== 'false';
     if (isFileSource(rawUrl)) {
       const url = safeMediaUrl(ctx.resolveMedia(node, rawUrl));
       if (!url) return null;
-      return `<video src="${esc(withMediaFragment(url, clip))}"${controls ? ' controls' : ''}${loop ? ' loop' : ''} preload="metadata" playsinline referrerpolicy="no-referrer"></video>`;
+      return `<video src="${esc(withMediaFragment(url, clip))}"${controls ? ' controls' : ''}${loop ? ' loop' : ''}${autoplay ? ' autoplay muted' : ''} preload="metadata" playsinline referrerpolicy="no-referrer"></video>`;
     }
     const embed = ytEmbed(rawUrl, clip, loop, controls) ?? odyseeEmbed(rawUrl, clip)
       ?? vimeoEmbed(rawUrl, clip, loop, controls) ?? instagramEmbed(rawUrl);
