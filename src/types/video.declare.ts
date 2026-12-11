@@ -7,7 +7,8 @@ declareType({
     { name: 'src',   type: 'address' },
     { name: 'start', type: 'number'  },
     { name: 'end',   type: 'number'  },
-    { name: 'loop',  type: 'flag'    },
+    { name: 'loop',     type: 'flag'    },
+    { name: 'controls', type: 'enum'    },
     ...BOX,
   ],
 });
