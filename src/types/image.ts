@@ -58,7 +58,7 @@ class ImageTypeHandler extends BaseTypeHandler {
     const content = this.content;
     const li = renderNode.li;
 
-    void (async () => {
+    renderNode.holdReady((async () => {
       const inline   = !!rawUrl && DATA_IMAGE_RE.test(rawUrl);
       const resolved = inline ? rawUrl : await resolveMediaOn(rvNode, rawUrl);
       if (!resolved) return;
@@ -81,14 +81,16 @@ class ImageTypeHandler extends BaseTypeHandler {
         img.style.width     = box.width;
         img.style.maxHeight = 'none';
       } else if (box.height) {
-        // Hold max-height before load so large images don't flash full-size;
+        // Hold height before load so unloaded images don't collapse to 0px;
         // once natural dimensions are known, express target height via width
         // (with height: auto; max-width: 100%) so small images upscale and
         // narrow columns shrink proportionally without distortion.
+        img.style.height    = box.height;
         img.style.maxHeight = box.height;
         const targetH = box.height;
         const applyTargetHeight = () => {
           if (!targetH.endsWith('%') && img.naturalWidth > 0 && img.naturalHeight > 0) {
+            img.style.height = '';
             img.style.width = `calc(${targetH} * ${img.naturalWidth / img.naturalHeight})`;
           } else {
             img.style.height = targetH;
@@ -102,7 +104,7 @@ class ImageTypeHandler extends BaseTypeHandler {
       figure.appendChild(img);
 
       content.appendChild(figure);
-    })();
+    })());
 
     content.addEventListener('keydown', (e) => {
       if (e.target !== content) return;
