@@ -35,8 +35,20 @@ function makeEl(tag) {
     appendChild: (c) => { c.parentElement = el; children.push(c); return c; },
     insertBefore: (c) => { c.parentElement = el; children.push(c); return c; },
     prepend: (c) => { c.parentElement = el; children.unshift(c); },
-    after: () => {},
-    remove: () => { el.parentElement = null; },
+    after: (c) => {
+      if (!el.parentElement) return;
+      const idx = el.parentElement.children.indexOf(el);
+      if (idx === -1) return;
+      c.parentElement = el.parentElement;
+      el.parentElement.children.splice(idx + 1, 0, c);
+    },
+    remove: () => {
+      if (el.parentElement) {
+        const idx = el.parentElement.children.indexOf(el);
+        if (idx !== -1) el.parentElement.children.splice(idx, 1);
+        el.parentElement = null;
+      }
+    },
     set innerHTML(v) { if (v === '') children.length = 0; },
     get innerHTML() { return ''; },
   };
@@ -140,4 +152,64 @@ test('collapsing via watchChildren during pending setChildren cancels mount and 
   assert.equal(handler.content.getAttribute('aria-expanded'), 'false');
   assert.equal(rn.hasLiveChildren(), false);
   assert.equal(rootState.get('b'), '0');
+});
+
+test('reactiveSpawnSlot waits for whenReady before inserting into ul, and skips if destroyed while waiting', async () => {
+  const rootState = new StateFrame();
+  rootState.declare('b', '0');
+
+  let releaseHold;
+  const hold = new Promise(r => { releaseHold = r; });
+
+  class HoldingHandler extends TestHandler {
+    constructor(rn) {
+      super(rn);
+      if (rn.rvNode.attrs.has('open')) rn.holdReady(hold);
+    }
+  }
+  factoryRegister('text', { create: (rn) => new HoldingHandler(rn) });
+
+  const tenVierde = makeRvNode('Ten vierde', 'show-when: &b == 1; open', [], true);
+  const sibling = makeRvNode('Ten tweede', '', [], false);
+  const rootNode = makeRvNode('Ten eerste', '', [tenVierde, sibling], true);
+
+  const rootRn = new RenderNode(rootNode, rootState);
+  rootRn.attachHandler(new TestHandler(rootRn));
+  await rootRn.setChildren([tenVierde, sibling]);
+
+  const ul = rootRn.children.children[0];
+  assert.equal(ul.children.length, 1); // only Ten tweede initially
+
+  // Flip &b = 1 -> Ten vierde spawns reactively, but holds readiness.
+  rootState.set('b', '1');
+  assert.equal(ul.children.length, 1, 'Ten vierde must not mount into ul before whenReady settles');
+
+  // Release readiness hold -> Ten vierde mounts into ul.
+  releaseHold();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(ul.children.length, 2, 'Ten vierde mounts into ul once whenReady settles');
+
+  // Now test hiding while still waiting on whenReady.
+  let releaseHold2;
+  const hold2 = new Promise(r => { releaseHold2 = r; });
+  factoryRegister('text', {
+    create: (rn) => {
+      const h = new TestHandler(rn);
+      if (rn.rvNode.attrs.has('open')) rn.holdReady(hold2);
+      return h;
+    },
+  });
+
+  rootState.set('b', '0');
+  assert.equal(ul.children.length, 1);
+  rootState.set('b', '1');
+  assert.equal(ul.children.length, 1);
+  // Hide before hold2 resolves.
+  rootState.set('b', '0');
+  releaseHold2();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(ul.children.length, 1, 'Ten vierde must not mount if hidden before whenReady settles');
+
+  // Restore default TestHandler registration.
+  factoryRegister('text', { create: (rn) => new TestHandler(rn) });
 });

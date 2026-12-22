@@ -104,10 +104,11 @@ function recomputeAria(slots: ChildSlot[]): void {
 }
 
 function insertSlot(slot: ChildSlot): void {
-  // Find nearest preceding live sibling for insertion position.
+  // Find nearest preceding mounted sibling for insertion position.
   let refLi: HTMLElement | null = null;
   for (let i = slot.index - 1; i >= 0; i--) {
-    if (slot.slots[i].live) { refLi = slot.slots[i].live!.li; break; }
+    const live = slot.slots[i].live;
+    if (live && live.li.parentElement === slot.ul) { refLi = live.li; break; }
   }
   if (refLi) refLi.after(slot.live!.li);
   else slot.ul.prepend(slot.live!.li);
@@ -133,9 +134,12 @@ function reactiveSpawnSlot(
 ): void {
   const rn = spawnSlot(slot, focusSlug);
   if (isHidden()) { rn.destroy(); return; }
-  insertSlot(slot);
-  recomputeAria(slot.slots);
-  if (slot.ul.isConnected) slot.live!.fireConnected();
+  void Promise.race([rn.whenReady, revealDeadline()]).then(() => {
+    if (slot.live !== rn) return;
+    insertSlot(slot);
+    recomputeAria(slot.slots);
+    if (slot.ul.isConnected) rn.fireConnected();
+  });
 }
 
 // Returns the spawned RenderNode if visible immediately, null if deferred.
