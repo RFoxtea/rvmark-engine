@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { StateFrame, StatePass, buildStatePass } from '../out/client/state.js';
 import { parsePass } from '../out/client/handler-utils.js';
-import { parseStateEntries, parseShowWhen, parseAttrBlock } from '../out/shared/parser.js';
+import { parseStateEntries, parseShowWhen, evalShowWhen, parseAttrBlock } from '../out/shared/parser.js';
 
 // ── StateFrame basics ──────────────────────────────────────────────────────────
 
@@ -456,13 +456,8 @@ test('parseStateEntries: explicit empty string blanks a variable', () => {
   assert.deepEqual(parseStateEntries('set &x = ""'), [{ key: 'x', op: 'set', val: '' }]);
 });
 
-test('parseStateEntries: semicolon-separated multiple entries', () => {
-  assert.deepEqual(parseStateEntries('let &a = 1; set &b = 2; remove &c; let &d'), [
-    { key: 'a', op: 'declare', val: '1' },
-    { key: 'b', op: 'set',     val: '2' },
-    { key: 'c', op: 'delete'            },
-    { key: 'd', op: 'declare', val: '1' },
-  ]);
+test('parseStateEntries: rejects unquoted semicolon (multiple entries belong in separate attrs)', () => {
+  assert.throws(() => parseStateEntries('let &a = 1; set &b = 2'), /must be quoted/);
 });
 
 test('parseStateEntries: a missing keyword is an error, not a silent no-op', () => {
@@ -546,6 +541,35 @@ test('parseShowWhen: truthy, negation, and comparison', () => {
 
 test('parseShowWhen: quoted comparison value may contain ;', () => {
   assert.deepEqual(parseShowWhen('&x == "a; b"'), [{ key: 'x', op: '==', val: 'a; b' }]);
+});
+
+test('evalShowWhen: &&, ||, !, and parentheses', () => {
+  const f = new StateFrame();
+  f.declare('a', '1');
+  f.declare('b', '0');
+  f.declare('c', '2');
+
+  // evalShowWhen returns true when HIDDEN (!visible)
+  assert.equal(evalShowWhen('&a == 1 && &b == 0', f), false);
+  assert.equal(evalShowWhen('&a == 1 && &b == 1', f), true);
+  assert.equal(evalShowWhen('&a == 0 || &b == 0', f), false);
+  assert.equal(evalShowWhen('&a == 0 || &b == 1', f), true);
+
+  // Precedence: && binds tighter than ||
+  assert.equal(evalShowWhen('&a == 1 || &b == 1 && &c == 9', f), false);
+  assert.equal(evalShowWhen('(&a == 1 || &b == 1) && &c == 9', f), true);
+  assert.equal(evalShowWhen('(&a == 0 || &b == 0) && &c == 2', f), false);
+
+  // Unary ! on groups and comparisons
+  assert.equal(evalShowWhen('!(&a == 1 && &b == 0)', f), true);
+  assert.equal(evalShowWhen('!(&a == 1 && &b == 1)', f), false);
+  assert.equal(evalShowWhen('!(&a == 0)', f), false);
+
+  // Leaf extraction collects all keys across branches
+  assert.deepEqual(
+    parseShowWhen('(&a == 1 || &b == 2) && !&c').map(c => c.key),
+    ['a', 'b', 'c'],
+  );
 });
 
 // ── StatePass: keys outside the permission map ────────────────────────────────

@@ -36,8 +36,8 @@ import { seedBag, deriveBag, type InheritedBag } from './inherited.js';
 import { splitFrontmatter, readFrontmatter } from './frontmatter.js';
 import { parseAttrBlock, findBlockEnd } from './attr-parser.js';
 
-export { splitSegments, parseShowWhen, evalShowWhen, parseStateEntries, parseAttrBlock, findBlockEnd, unquoteValue, quoteValue } from './attr-parser.js';
-export type { StateEntry, StateCondition } from './attr-parser.js';
+export { splitSegments, parseShowWhen, parseShowWhenExpr, evalShowWhen, parseStateEntries, parseAttrBlock, findBlockEnd, unquoteValue, quoteValue } from './attr-parser.js';
+export type { StateEntry, StateCondition, ShowWhenExpr } from './attr-parser.js';
 
 export type TagProps = Multimap;
 export type NodeAttrs = Multimap;
