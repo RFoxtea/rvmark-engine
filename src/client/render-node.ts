@@ -610,6 +610,11 @@ export class RenderNode {
     for (const slot of slots) {
       const showWhenRaws = slot.node.attrs.getAll('show-when');
       const rn = initSlot(slot, showWhenRaws, focusSlug);
+      if (this._pendingChildSlots !== slots) {
+        if (rn) { rn._onVacate = null; rn.destroy(); slot.live = null; }
+        slot.teardown?.();
+        return Promise.resolve();
+      }
       if (rn) { ul.appendChild(rn.li); initialRns.push(rn); }
     }
     recomputeAria(slots);
@@ -645,6 +650,10 @@ export class RenderNode {
 
   hasLiveChildren(): boolean {
     return this._childSlots.some(s => s.live !== null);
+  }
+
+  get hasPendingChildren(): boolean {
+    return this._pendingChildSlots !== null || this._pendingChildren.length > 0;
   }
 
   private _drainChildSlots(slots: ChildSlot[]): void {

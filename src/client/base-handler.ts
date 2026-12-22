@@ -48,7 +48,7 @@ export abstract class BaseTypeHandler implements TypeHandler {
   onDestroy():         void {}
 
   protected setExpandable(nowExpandable: boolean, tog: HTMLElement, collapse: () => void): void {
-    if (!nowExpandable && this.rn.expanded) {
+    if (!nowExpandable && (this.rn.expanded || this.rn.hasPendingChildren)) {
       // Clear toggleable *before* collapsing so a re-entrant setExpandable(true)
       // can be detected below. collapse() may destroy a focused child, moving
       // focus to this node, firing on-select synchronously and re-entering

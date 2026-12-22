@@ -76,6 +76,7 @@ export class ToggleSet {
     // The bullet takes the hill like any other member.
     this._takeHill('bullet');
     await expandNode(this.rn);
+    if (this._holder !== 'bullet') return;
     for (const v of this.rn.rvNode.attrs.getAll('on-expand')) applyEventAttr(v, this.rn);
     this.onExpand?.({ scroll });
   }
