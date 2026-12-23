@@ -274,8 +274,12 @@ li:has(> .node-content--bullet-image) > .tr-toggle > .toggle-dot,
 li:has(> .node-content--bullet-image) > .tr-toggle > .toggle-arrow,
 .node-content.li .toggle > .toggle-dot,
 .node-content.li .toggle > .toggle-arrow,
+.node-content.li .toggle > .bullet-svg,
+.node-content.li .toggle > .bullet-svg-open,
 li:has(> .node-content.li) > .tr-toggle > .toggle-dot,
-li:has(> .node-content.li) > .tr-toggle > .toggle-arrow {
+li:has(> .node-content.li) > .tr-toggle > .toggle-arrow,
+li:has(> .node-content.li) > .tr-toggle > .bullet-svg,
+li:has(> .node-content.li) > .tr-toggle > .bullet-svg-open {
   display: none;
 }
 .toggle > .bullet-svg,
@@ -296,8 +300,8 @@ li:has(> .node-content.li) > .tr-toggle > .toggle-arrow {
 details[open] > .node-content--bullet-open .toggle:not(.leaf) > .bullet-svg {
   display: none;
 }
-.node-content--bullet-open[aria-expanded="true"] .toggle:not(.leaf) > .bullet-svg-open,
-details[open] > .node-content--bullet-open .toggle:not(.leaf) > .bullet-svg-open {
+.node-content--bullet-open[aria-expanded="true"]:not(.li) .toggle:not(.leaf) > .bullet-svg-open,
+details[open] > .node-content--bullet-open:not(.li) .toggle:not(.leaf) > .bullet-svg-open {
   display: inline-block;
 }
 
