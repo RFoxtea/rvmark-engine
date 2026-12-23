@@ -28,6 +28,7 @@ import { join, dirname, basename, resolve, relative, isAbsolute } from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { isRvFile } from '../shared/shared.js';
+import { buildThemeIcons } from '../shared/bullet-svg.js';
 
 // Engine package root — this file emits to <ENGINE_ROOT>/out/build/site.js.
 const ENGINE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -273,6 +274,24 @@ export async function buildSite(config: BuildSiteConfig) {
   }
   const paths = walk(RVMARK_DIR, '');
 
+  let themeCssPath: string | null = null;
+  let themeBulletRaw: string | null = null;
+  let themeToggleRaw: string | null = null;
+  if (theme && existsSync(theme)) {
+    if (statSync(theme).isDirectory()) {
+      const cssFile = join(theme, 'theme.css');
+      const bulletFile = join(theme, 'bullet.svg');
+      const toggleFile = join(theme, 'toggle.svg');
+      if (existsSync(cssFile)) themeCssPath = cssFile;
+      if (existsSync(bulletFile)) themeBulletRaw = readFileSync(bulletFile, 'utf8');
+      if (existsSync(toggleFile)) themeToggleRaw = readFileSync(toggleFile, 'utf8');
+    } else {
+      themeCssPath = theme;
+    }
+  }
+  const hasCustomIcons = !!(themeBulletRaw || themeToggleRaw);
+  const themeIcons = buildThemeIcons(themeBulletRaw, themeToggleRaw);
+
   const rendered = renderSite({
     paths,
     read(path) {
@@ -284,6 +303,7 @@ export async function buildSite(config: BuildSiteConfig) {
     siteHead: SITE_HEAD,
     includeDrafts,
     mountPath,
+    themeIcons: hasCustomIcons ? themeIcons : null,
   });
 
   // The output is pruned to what this build produces before anything is written.
@@ -353,8 +373,8 @@ export async function buildSite(config: BuildSiteConfig) {
   // (appended so theme wins) → dist root.
   {
     let css = readFileSync(enginePath('src/styles.css'), 'utf8');
-    if (theme && existsSync(theme)) {
-      css += '\n' + readFileSync(theme, 'utf8');
+    if (themeCssPath) {
+      css += '\n' + readFileSync(themeCssPath, 'utf8');
     }
     writeFileSync(join(DIST_DIR, 'styles.css'), css);
   }

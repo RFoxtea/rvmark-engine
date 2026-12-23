@@ -25,6 +25,7 @@ import { resolveEffectiveChildren, resolveTransclusionConfig } from './transclus
 import { resolveRefOn, fetchMediaAllOn, childrenOf } from './origin-host.js';
 import { parseTranscludeEntry } from '../shared/shared.js';
 import { TRANSCLUDE_DEADLINE_MS } from './constants.js';
+import { buildThemeIcons, type ThemeIcons } from '../shared/bullet-svg.js';
 import type { PassEntry, PassMode, StateNode } from './state.js';
 import { sidepanelOpenFromNode } from './sidepanel.js';
 export { sidepanelOpenFromNode };
@@ -355,12 +356,26 @@ export function applyTagClasses(content: HTMLElement, rvNode: RvNode, attrs: Res
 //
 // No geometry is duplicated: this span owns the position/size, and its ::before
 // is inset:0, so both are the same box.
-export function makeToggleBadge(): HTMLElement {
-  const badge = document.createElement('span');
-  badge.className = 'toggle-badge';
-  badge.setAttribute('aria-hidden', 'true');
-  return badge;
+const svgTemplateCache = new Map<string, HTMLTemplateElement>();
+function cloneSvg(html: string): SVGSVGElement {
+  let tpl = svgTemplateCache.get(html);
+  if (!tpl) {
+    tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    svgTemplateCache.set(html, tpl);
+  }
+  return tpl.content.firstChild!.cloneNode(true) as SVGSVGElement;
 }
+
+let cachedThemeIcons: ThemeIcons | null = null;
+function getThemeIcons(): ThemeIcons {
+  return (cachedThemeIcons ??= ((globalThis as any).__RVMARK_ICONS__ as ThemeIcons | undefined) ?? buildThemeIcons());
+}
+
+export function makeToggleDot(): SVGSVGElement { return cloneSvg(getThemeIcons().dot); }
+export function makeToggleArrow(): SVGSVGElement { return cloneSvg(getThemeIcons().arrow); }
+export function makeToggleBadge(): SVGSVGElement { return cloneSvg(getThemeIcons().badge); }
+export function makeSpanToggleMarker(): SVGSVGElement { return cloneSvg(getThemeIcons().spanMarker); }
 
 // Give a bullet its `bullet-alt` name, if it has one.
 //

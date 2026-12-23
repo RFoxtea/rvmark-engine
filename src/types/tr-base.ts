@@ -6,7 +6,7 @@
  */
 
 import type { RenderNode, RvNode } from '../client/render-node.js';
-import { treeNavKeydown, actionKeydown, listboxKeydown, copyPermalink, applyOnSpawn, applyOnAction, sidepanelOpenFromNode, makeToggleBadge, applyBulletProps, applyBulletAlt, applyListItemProps, wireBulletActions } from '../client/handler-utils.js';
+import { treeNavKeydown, actionKeydown, listboxKeydown, copyPermalink, applyOnSpawn, applyOnAction, sidepanelOpenFromNode, makeToggleDot, makeToggleArrow, makeToggleBadge, applyBulletProps, applyBulletAlt, applyListItemProps, wireBulletActions } from '../client/handler-utils.js';
 import { ToggleSet } from '../client/toggle-set.js';
 import { wireSpanToggles } from '../client/span-toggle.js';
 import type { ResolvedAttrs } from '../shared/parser.js';
@@ -147,7 +147,7 @@ export abstract class TrTypeHandlerBase extends BaseTypeHandler {
     const tog = document.createElement('span');
     tog.className = `${cfg.toggleClass} toggle`;
     tog.classList.add('leaf');
-    tog.appendChild(makeToggleBadge());
+    tog.append(makeToggleDot(), makeToggleArrow(), makeToggleBadge());
     applyBulletAlt(this.content, tog);
     this._li.insertBefore(tog, rn.children);
     this._tog = tog;

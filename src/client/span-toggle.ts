@@ -19,15 +19,12 @@ import type { Multimap } from '../shared/multimap.js';
 import type { RenderNode } from './render-node.js';
 import type { ToggleSet } from './toggle-set.js';
 import { spanIsSelectionDriven } from './listbox-utils.js';
-import { applyEventAttr, treeNavKeydown } from './handler-utils.js';
+import { applyEventAttr, makeSpanToggleMarker, treeNavKeydown } from './handler-utils.js';
 import { scrollRowIntoMiddle } from './scroll.js';
 
 /** Marker element mirroring the bullet's glyph, placed in front of the span. */
-function makeSpanMarker(): HTMLElement {
-  const marker = document.createElement('span');
-  marker.className = 'span-toggle-marker';
-  marker.setAttribute('aria-hidden', 'true');
-  return marker;
+function makeSpanMarker(): SVGSVGElement {
+  return makeSpanToggleMarker();
 }
 
 /** A checkbox's marker. Distinct from the disclosure's (§6): the two mechanisms

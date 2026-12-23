@@ -20,6 +20,7 @@ import { dirIndexChain, resolveExtendsRef, mergeInheritedHeads, PATH_VALUED_META
 import { factoryGet } from '../client/render-node.js';
 import { RvFile } from '../envoy/rv-file.js';
 import { staticRenderBullet, staticBulletProps } from '../types/text.js';
+import { prepareSvgStencil, buildThemeIcons, type ThemeIcons } from '../shared/bullet-svg.js';
 import { staticMdInline, staticMdInlineResolved } from '../client/markdown.js';
 import '../types/block.js';
 import '../types/video.js';
@@ -44,6 +45,7 @@ export interface RenderSiteInput {
   siteHead?: string;
   includeDrafts?: boolean;
   mountPath?: string;
+  themeIcons?: ThemeIcons | null;
   log?(line: string): void;
   warn?(line: string): void;
 }
@@ -60,9 +62,14 @@ export function renderSite(input: RenderSiteInput): Map<string, string> {
     siteHead: SITE_HEAD = '',
     includeDrafts: INCLUDE_DRAFTS = false,
     mountPath = '/_rvmark/',
+    themeIcons = null,
     log = console.log,
     warn = console.warn,
   } = input;
+  const icons = themeIcons ?? buildThemeIcons();
+  const themeIconsScript = themeIcons
+    ? `\n  window.__RVMARK_ICONS__ = ${JSON.stringify(themeIcons).replace(/</g, '\\u003c')};`
+    : '';
 
   const out = new Map<string, string>();
 
@@ -467,8 +474,6 @@ const ALWAYS_OPEN_TYPES = new Set(['block']);
 // cannot fail to load, so neither needs a second request per row to find out
 // whether the first one did.
 const bulletSvgCache = new Map<string, string>();
-const FORBIDDEN_SVG_TAGS = /<(?:script|foreignObject|use|style|a|animate\w*|set|discard|mpath|image)\b[^>]*>[\s\S]*?<\/\s*(?:script|foreignObject|use|style|a|animate\w*|set|discard|mpath|image)\s*>|<(?:script|foreignObject|use|style|a|animate\w*|set|discard|mpath|image)\b[^>]*\/?>/gi;
-const FORBIDDEN_SVG_ATTRS = /\s+(?:on\w+|href|xlink:href|style|width|height|fill)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 
 function inlineBulletSvg(url: string | null, cls: string): string {
   if (!url || !url.split(/[?#]/)[0].toLowerCase().endsWith('.svg') || /^(data:|https?:)/.test(url)) return '';
@@ -476,14 +481,7 @@ function inlineBulletSvg(url: string | null, cls: string): string {
   if (bulletSvgCache.has(cacheKey)) return bulletSvgCache.get(cacheKey)!;
   const rel = url.replace(/^\/?_rvmark\//, '').replace(/^\//, '');
   const raw = read(rel);
-  if (raw === null) { bulletSvgCache.set(cacheKey, ''); return ''; }
-  let svg = raw.replace(/<\?xml[\s\S]*?\?>/gi, '').replace(/<!DOCTYPE[\s\S]*?>/gi, '').trim();
-  svg = svg.replace(FORBIDDEN_SVG_TAGS, '');
-  const openEnd = svg.indexOf('>');
-  if (!/^<svg\b/i.test(svg) || openEnd === -1) { bulletSvgCache.set(cacheKey, ''); return ''; }
-  const head = svg.slice(0, openEnd).replace(FORBIDDEN_SVG_ATTRS, '').replace(/\s+class\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-  const body = svg.slice(openEnd).replace(/\s+(?:on\w+|href|xlink:href|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  const out = `${head} class="${cls}" fill="currentColor" aria-hidden="true"${body}`;
+  const out = raw === null ? '' : prepareSvgStencil(raw, cls);
   bulletSvgCache.set(cacheKey, out);
   return out;
 }
@@ -600,7 +598,7 @@ function renderStaticNode(node: RvNode, rvFile: RvFile, depth = 0) {
     const cls = ['node-content', ...contentClasses, ...bulletClasses, ...extraClasses].join(' ');
     const expanded = isSummary ? ` aria-expanded="${open}"` : '';
     const tag = isSummary ? 'summary' : 'div';
-    const bullet = hasBullet ? staticRenderBullet(!isSummary, bulletAlt, escHtml, bulletSvg + bulletOpenSvg) : '';
+    const bullet = hasBullet ? staticRenderBullet(!isSummary, bulletAlt, escHtml, bulletSvg + bulletOpenSvg, icons) : '';
     return `<${tag} class="${escHtml(cls)}"${expanded}${styleAttr}>${bullet}${innerHtml}</${tag}>`;
   };
 
@@ -719,16 +717,16 @@ function renderStaticTableNode(node: RvNode, rvFile: RvFile, depth: number, type
   if (hasChildren && openAlways) {
     // Always-open: children are shown outright, so no checkbox and no label —
     // a leaf bullet, matching the hydrated row that offers no collapse either.
-    toggleHtml = staticRenderBullet(true, bulletAlt, escHtml).replace('class="toggle leaf"', `class="${togClass} leaf"`);
+    toggleHtml = staticRenderBullet(true, bulletAlt, escHtml, '', icons).replace('class="toggle leaf"', `class="${togClass} leaf"`);
   } else if (hasChildren) {
     // The id has to be unique per page and stable across builds; the permalink
     // id already is both.
     const tid = `rvt-${node.permalinkId ?? `${depth}-${node.slug ?? ''}`}`;
     inputHtml = `<input type="checkbox" class="static-toggle" id="${escHtml(tid)}"${openInit ? ' checked' : ''}>`;
     const alt = bulletAlt ? `<span class="visually-hidden">${escHtml(bulletAlt)} </span>` : '';
-    toggleHtml = `<label class="${togClass}" for="${escHtml(tid)}">${alt}<span class="toggle-badge" aria-hidden="true"></span></label>`;
+    toggleHtml = `<label class="${togClass}" for="${escHtml(tid)}">${alt}${icons.dot}${icons.arrow}${icons.badge}</label>`;
   } else {
-    toggleHtml = staticRenderBullet(true, bulletAlt, escHtml).replace('class="toggle leaf"', `class="${togClass} leaf"`);
+    toggleHtml = staticRenderBullet(true, bulletAlt, escHtml, '', icons).replace('class="toggle leaf"', `class="${togClass} leaf"`);
   }
 
   // The grid's column track list lives on the li, matching table.ts's onSetup.
@@ -888,6 +886,7 @@ for (const [relPath, rvFile] of rvFiles) {
   html = html.replaceAll('{{BASE}}',          base);
   html = html.replaceAll('{{RVMARK_FILE}}',   relPath);
   html = html.replaceAll('{{SITE_MAP_JSON}}', siteMapJson);
+  html = html.replaceAll('{{THEME_ICONS_SCRIPT}}', () => themeIconsScript);
   {
     // The template places these three chips back-to-back with no separator of
     // its own, and any chip (including footerLabel) may be empty — so each

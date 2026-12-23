@@ -246,43 +246,36 @@ footer {
   display: inline-block;
   text-align: center;
 }
-/* The bullet glyph is what spins on expand — see the rotation rules below.
-   inline-block so the transform applies; the transition lives here rather than
-   on .toggle so only the glyph animates. */
-.toggle::before {
+/* Inline <svg> markers: .toggle-dot for leaves/non-expandable rows,
+   .toggle-arrow for expandable rows. Custom {bullet} icons hide both. */
+.toggle > .toggle-dot,
+.toggle > .toggle-arrow {
   display: inline-block;
-  transition: transform 0.15s;
-}
-
-/* Symbol hierarchy — all visual, no JS involvement */
-/* aria-expanded lives on .node-content (the treeitem) */
-/* Markers are masked SVG (see --icon-* in :root), not glyphs, so the tree needs
-   no symbol font to draw its own chrome. */
-.toggle::before {
-  content: '';
   width: 1em;
   height: 1em;
   vertical-align: -0.125em;
-  background-color: currentColor;
-  -webkit-mask: var(--icon-bullet) no-repeat center / contain;
-          mask: var(--icon-bullet) no-repeat center / contain;
+  transition: transform 0.15s;
 }
-/* Expandable rows swap the dot for a triangle. It fills the full box: the
-   dot/triangle contrast is the main "has children" signal in the tree, so the
-   triangle needs to read as clearly bigger than a leaf's dot, not merely a
-   different shape at the same weight. */
-.node-content[aria-expanded]:not(.node-content--bullet-image) .toggle:not(.leaf)::before {
-  -webkit-mask-image: var(--icon-toggle);
-          mask-image: var(--icon-toggle);
+.toggle > .toggle-arrow { display: none; }
+.node-content[aria-expanded]:not(.node-content--bullet-image) .toggle:not(.leaf) > .toggle-dot {
+  display: none;
+}
+.node-content[aria-expanded]:not(.node-content--bullet-image) .toggle:not(.leaf) > .toggle-arrow {
+  display: inline-block;
 }
 
 /* Sanitized inline SVG bullets ({bullet: ./icons/tip.svg}). The ref is resolved
    against the node's OWN source file, so a transcluded foreign node paints its
    origin's icon. Inlined as <svg fill="currentColor"> inside .toggle so it
    inherits `color` natively on screen and stays vector in PDF export. */
-.node-content--bullet-image .toggle::before,
-.node-content--bullet-image[aria-expanded] .toggle:not(.leaf)::before,
-li:has(> .node-content--bullet-image) > .tr-toggle::before {
+.node-content--bullet-image .toggle > .toggle-dot,
+.node-content--bullet-image .toggle > .toggle-arrow,
+li:has(> .node-content--bullet-image) > .tr-toggle > .toggle-dot,
+li:has(> .node-content--bullet-image) > .tr-toggle > .toggle-arrow,
+.node-content.li .toggle > .toggle-dot,
+.node-content.li .toggle > .toggle-arrow,
+li:has(> .node-content.li) > .tr-toggle > .toggle-dot,
+li:has(> .node-content.li) > .tr-toggle > .toggle-arrow {
   display: none;
 }
 .toggle > .bullet-svg,
@@ -328,7 +321,11 @@ details[open] > .node-content--bullet-open .toggle:not(.leaf) > .bullet-svg-open
 
    No geometry is duplicated: .toggle-badge owns the box, its ::before is
    inset:0, so the two are the same rectangle in the same coordinate space. */
-.toggle-badge { display: none; }
+.toggle-badge {
+  display: none;
+  transition: transform 0.15s;
+  transform-origin: center center;
+}
 .node-content--bullet-image[aria-expanded]:not(.node-content--bullet-spins):not(.node-content--bullet-open) .toggle:not(.leaf) > .toggle-badge {
   display: block;
   position: absolute;
@@ -336,32 +333,13 @@ details[open] > .node-content--bullet-open .toggle:not(.leaf) > .bullet-svg-open
   height: 0.75em;
   bottom: -0.05em;
   right: -0.2em;
-  /* 1px ring in four directions. Hard-edged (0 blur) so it reads as a hairline
-     separation rather than a glow. --row-bg tracks whatever the row is actually
-     painted with (see the selection/focus rules), because a ring in the wrong
-     colour is a visible outline rather than a gap. */
-  filter: drop-shadow(1px 0 0 var(--row-bg, var(--bg))) drop-shadow(-1px 0 0 var(--row-bg, var(--bg)))
-          drop-shadow(0 1px 0 var(--row-bg, var(--bg))) drop-shadow(0 -1px 0 var(--row-bg, var(--bg)));
 }
-.toggle-badge::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-color: currentColor;
-  -webkit-mask: var(--icon-toggle) no-repeat center / contain;
-          mask: var(--icon-toggle) no-repeat center / contain;
-  transition: transform 0.15s;
-}
-/* The triangle is centred in its own mask box, so it pivots about the box
-   centre. Rotation lives on the inner element, together with the mask, so the
-   ring on the parent follows the rotated shape. */
-.node-content--bullet-image[aria-expanded="true"]:not(.node-content--bullet-spins):not(.node-content--bullet-open) .toggle:not(.leaf) > .toggle-badge::before,
-details[open] > .node-content--bullet-image:not(.node-content--bullet-spins):not(.node-content--bullet-open) .toggle:not(.leaf) > .toggle-badge::before {
+.node-content--bullet-image[aria-expanded="true"]:not(.node-content--bullet-spins):not(.node-content--bullet-open) .toggle:not(.leaf) > .toggle-badge,
+details[open] > .node-content--bullet-image:not(.node-content--bullet-spins):not(.node-content--bullet-open) .toggle:not(.leaf) > .toggle-badge {
   transform: rotate(90deg);
-  transform-origin: center center;
 }
 @media (prefers-reduced-motion: reduce) {
-  .toggle-badge::before { transition: none; }
+  .toggle-badge { transition: none; }
 }
 
 /* Ordered-list items ({.li}). Every list (.tree) owns a counter scoped to
@@ -376,12 +354,10 @@ details[open] > .node-content--bullet-image:not(.node-content--bullet-spins):not
 .node-content.li .toggle::before,
 .node-content.li[aria-expanded] .toggle:not(.leaf)::before  {
   content: counter(rvmark-li) '.';
+  display: inline-block;
   width: auto;
   height: auto;
   vertical-align: baseline;
-  background-color: transparent;
-  -webkit-mask: none;
-          mask: none;
 }
 /* Number markers stay right-aligned to the label and grow the box when the
    ordinal outgrows the default bullet width, pushing the label aside instead of
@@ -404,25 +380,19 @@ details[open] > .node-content--bullet-image:not(.node-content--bullet-spins):not
   height: 0.75em;
   bottom: -0.05em;
   right: -0.2em;
-  filter: drop-shadow(1px 0 0 var(--row-bg, var(--bg))) drop-shadow(-1px 0 0 var(--row-bg, var(--bg)))
-          drop-shadow(0 1px 0 var(--row-bg, var(--bg))) drop-shadow(0 -1px 0 var(--row-bg, var(--bg)));
 }
-.node-content.li[aria-expanded="true"] .toggle:not(.leaf) > .toggle-badge::before,
-details[open] > .node-content.li .toggle:not(.leaf) > .toggle-badge::before {
+.node-content.li[aria-expanded="true"] .toggle:not(.leaf) > .toggle-badge,
+details[open] > .node-content.li .toggle:not(.leaf) > .toggle-badge {
   transform: rotate(90deg);
-  transform-origin: center center;
 }
 
 /* Hover accent is asserted by .bullet-clickable (see the bullet-column rules
    below), not here: a bullet should only light up under the pointer if the
    click does something. */
-/* The expand spin is applied to the bullet glyph (::before), not to .toggle
-   itself. .toggle stays a stable, unrotated frame so markers positioned
-   against it — the ::after badge below, and search's .search-indicator — keep
-   their corner instead of being swung around the bullet for the duration of
-   every expand/collapse transition. */
-.node-content[aria-expanded="true"]:not(.node-content--bullet-image):not(.li) .toggle:not(.leaf)::before,
-details[open] > .node-content:not(.node-content--bullet-image):not(.li) .toggle:not(.leaf)::before,
+/* The expand spin is applied to the bullet glyph (.toggle-arrow / .bullet-svg),
+   not to .toggle itself, so .toggle stays an unrotated frame for .toggle-badge. */
+.node-content[aria-expanded="true"]:not(.node-content--bullet-image):not(.li) .toggle:not(.leaf) > .toggle-arrow,
+details[open] > .node-content:not(.node-content--bullet-image):not(.li) .toggle:not(.leaf) > .toggle-arrow,
 /* {bullet-open} wins over {bullet-spins} where an author sets both: swapping to
    a drawn open-state icon is the more specific intent, and spinning it too would
    rotate an icon that already reads as open. */
@@ -442,7 +412,7 @@ details[open] > .node-content.node-content--bullet-spins:not(.node-content--bull
    The engine's other motion is smooth scrolling, which CSS cannot reach from
    here — see scrollBehavior() in scroll.ts. */
 @media (prefers-reduced-motion: reduce) {
-  .toggle::before,
+  .toggle > .toggle-arrow,
   .toggle > .bullet-svg,
   .node-content--bullet-image[aria-expanded]:not(.node-content--bullet-spins) .toggle:not(.leaf)::after,
   .node-content.li[aria-expanded] .toggle:not(.leaf)::after {
@@ -556,9 +526,7 @@ details[open] > .node-content.node-content--bullet-spins:not(.node-content--bull
   height: var(--text-chrome);
   margin-right: 0.15em;
   vertical-align: -0.12em;
-  background-color: var(--muted);
-  -webkit-mask: var(--icon-toggle) no-repeat center / contain;
-          mask: var(--icon-toggle) no-repeat center / contain;
+  color: var(--muted);
   transition: transform 0.15s;
 }
 .inline-toggle[aria-expanded="true"] > .span-toggle-marker {
@@ -569,7 +537,7 @@ details[open] > .node-content.node-content--bullet-spins:not(.node-content--bull
    and breaks the line. */
 .inline-toggle:focus > .span-toggle-marker,
 .inline-toggle:focus-visible > .span-toggle-marker {
-  background-color: var(--accent);
+  color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .span-toggle-marker { transition: none; }
@@ -1956,12 +1924,15 @@ body.sidepanel-open .sidepanel {
 /* .tr-toggle also carries .toggle, so the leaf dot and the box metrics are
    already inherited from .toggle::before — this rule only swaps the dot for the
    expand triangle. */
-.tr-row:has(> .static-toggle) > .tr-toggle:not(.leaf)::before,
-.tr-row:has(> .node-content[aria-expanded]) > .tr-toggle:not(.leaf)::before {
-  -webkit-mask-image: var(--icon-toggle);
-          mask-image: var(--icon-toggle);
+.tr-row:has(> .static-toggle) > .tr-toggle:not(.leaf) > .toggle-dot,
+.tr-row:has(> .node-content[aria-expanded]) > .tr-toggle:not(.leaf) > .toggle-dot {
+  display: none;
 }
-.tr-row:has(> .node-content[aria-expanded="true"]) > .tr-toggle:not(.leaf)::before  { transform: rotate(90deg); }
+.tr-row:has(> .static-toggle) > .tr-toggle:not(.leaf) > .toggle-arrow,
+.tr-row:has(> .node-content[aria-expanded]) > .tr-toggle:not(.leaf) > .toggle-arrow {
+  display: inline-block;
+}
+.tr-row:has(> .node-content[aria-expanded="true"]) > .tr-toggle:not(.leaf) > .toggle-arrow { transform: rotate(90deg); }
 
 /* Recolor toggle on focus */
 .tr-row:has(> .node-content:focus) > .tr-toggle { color: var(--accent); }
@@ -2205,28 +2176,6 @@ label.tr-toggle:not(.leaf):hover { color: var(--accent); }
   /* Video/iframe embeds have no paper equivalent; drop the player chrome
      but leave the row (label/caption text) in place. */
   .video-wrap, .html-body-iframe { display: none; }
-
-  /* Masks rasterize and bleed/fail in PDF export; clip-paths stay vector
-     and preserve currentColor. */
-  .node-content:not(.node-content--bullet-image):not(.li) .toggle::before,
-  .tr-row > .tr-toggle::before {
-    -webkit-mask: none;
-            mask: none;
-    clip-path: circle(13.75% at 50% 50%);
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
-  .node-content[aria-expanded]:not(.node-content--bullet-image):not(.li) .toggle:not(.leaf)::before,
-  .tr-row:has(> .static-toggle) > .tr-toggle:not(.leaf)::before,
-  .tr-row:has(> .node-content[aria-expanded]) > .tr-toggle:not(.leaf)::before,
-  .toggle-badge::before,
-  .span-toggle-marker {
-    -webkit-mask: none;
-            mask: none;
-    clip-path: polygon(34.375% 22.9375%, 81.25% 50%, 34.375% 77.0625%);
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
 
   pre, .block-body table, .img-body img {
     break-inside: avoid;

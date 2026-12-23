@@ -9,7 +9,8 @@ import './text.declare.js';
 import type { NodeTypeFactory, RvNode, ResolvedAttrs, StaticBuildContext } from '../client/render-node.js';
 import { factoryRegister, RenderNode } from '../client/render-node.js';
 
-import { buildPermalinkHref, copyPermalink, treeNavKeydown, actionKeydown, listboxKeydown, applyOnSpawn, applyOnAction, sidepanelOpenFromNode, makeToggleBadge, applyBulletProps, applyBulletAlt, applyListItemProps, wireBulletActions } from '../client/handler-utils.js';
+import { buildPermalinkHref, copyPermalink, treeNavKeydown, actionKeydown, listboxKeydown, applyOnSpawn, applyOnAction, sidepanelOpenFromNode, makeToggleDot, makeToggleArrow, makeToggleBadge, applyBulletProps, applyBulletAlt, applyListItemProps, wireBulletActions } from '../client/handler-utils.js';
+import { buildThemeIcons, type ThemeIcons } from '../shared/bullet-svg.js';
 import { ToggleSet } from '../client/toggle-set.js';
 import { wireSpanToggles } from '../client/span-toggle.js';
 import { BaseTypeHandler } from '../client/base-handler.js';
@@ -247,7 +248,7 @@ class TextTypeHandler extends BaseTypeHandler {
     this.tog = tog;
 
     tog.classList.add('leaf');
-    tog.appendChild(makeToggleBadge());
+    tog.append(makeToggleDot(), makeToggleArrow(), makeToggleBadge());
     applyBulletAlt(this.content, tog);
     this.content.appendChild(tog);
   }
@@ -482,6 +483,7 @@ export function staticRenderBullet(
   bulletAlt: string | null,
   escape:    (s: string) => string,
   bulletSvg = '',
+  icons:     ThemeIcons = buildThemeIcons(),
 ): string {
   // The alt name is real text rather than aria-label: .toggle is a bare span
   // with no role, and aria-label on a roleless element is widely ignored. The
@@ -490,7 +492,8 @@ export function staticRenderBullet(
   const alt = bulletAlt
     ? `<span class="visually-hidden">${escape(bulletAlt)} </span>`
     : '';
-  return `<span class="toggle${isLeaf ? ' leaf' : ''}">${alt}${bulletSvg}<span class="toggle-badge" aria-hidden="true"></span></span>`;
+  const marker = bulletSvg || `${icons.dot}${icons.arrow}`;
+  return `<span class="toggle${isLeaf ? ' leaf' : ''}">${alt}${marker}${icons.badge}</span>`;
 }
 
 // The CSS custom properties and classes the bullet rules read — the static twin
