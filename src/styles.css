@@ -276,51 +276,36 @@ footer {
           mask-image: var(--icon-toggle);
 }
 
-/* Image bullets ({bullet: ./icons/tip.svg}). The ref is resolved against the
-   node's OWN source file, so a transcluded foreign node paints its origin's
-   icon — the glyph repertoire stays open across federation instead of being
-   fixed by whatever this site happens to ship.
-
-   Painted as a mask rather than a background so the icon inherits `color` the
-   way the default marker does: it follows --muted, the :hover accent and focus
-   states, and any per-node color, with no per-theme icon variants. The cost is
-   that bullet icons are monochrome by design. The browser fetches the URL
-   lazily — only when a rule actually paints this marker — so unused icons in a
-   set are never requested.
-
-   If the icon fails to load the handler drops the class and the node falls back
-   to the default marker, so a dead URL never leaves an empty gutter. */
+/* Sanitized inline SVG bullets ({bullet: ./icons/tip.svg}). The ref is resolved
+   against the node's OWN source file, so a transcluded foreign node paints its
+   origin's icon. Inlined as <svg fill="currentColor"> inside .toggle so it
+   inherits `color` natively on screen and stays vector in PDF export. */
 .node-content--bullet-image .toggle::before,
-.node-content--bullet-image[aria-expanded] .toggle:not(.leaf)::before {
-  /* Empty content: the mask paints the box itself, so any glyph here would show
-     THROUGH the icon. */
-  content: '';
+.node-content--bullet-image[aria-expanded] .toggle:not(.leaf)::before,
+li:has(> .node-content--bullet-image) > .tr-toggle::before {
+  display: none;
+}
+.toggle > .bullet-svg,
+.toggle > .bullet-svg-open {
   display: inline-block;
   width: var(--bullet-icon-size);
   height: var(--bullet-icon-size);
   vertical-align: -0.125em;
-  /* currentColor is captured before the mask clips it, so the icon inherits the
-     same colour the default marker would — muted, hover accent, focus. */
-  background-color: currentColor;
-  -webkit-mask: var(--node-bullet-image) no-repeat center / contain;
-          mask: var(--node-bullet-image) no-repeat center / contain;
+  transition: transform 0.15s;
+}
+.toggle > .bullet-svg-open {
+  display: none;
 }
 /* Open-state icon ({bullet-open: ./icons/compass-open.svg}). The marker itself
    carries the open/closed state, so the corner badge is suppressed the way
-   {bullet-spins} suppresses it — two state cues on one marker is one too many.
-
-   Only the mask image changes: the box, the colour and the transition are the
-   closed icon's, so the two icons must be drawn to the same optical weight or
-   the row will appear to shift on expand. A mask-image swap is not animatable,
-   so this is an instant cut — which is also why it needs no reduced-motion
-   handling.
-
-   Non-expandable rows never reach this rule (:not(.leaf) + [aria-expanded]), so
-   a bullet-open on a childless node is simply inert rather than stuck open. */
-.node-content--bullet-open[aria-expanded="true"] .toggle:not(.leaf)::before,
-details[open] > .node-content--bullet-open .toggle:not(.leaf)::before {
-  -webkit-mask-image: var(--node-bullet-image-open);
-          mask-image: var(--node-bullet-image-open);
+   {bullet-spins} suppresses it — two state cues on one marker is one too many. */
+.node-content--bullet-open[aria-expanded="true"] .toggle:not(.leaf) > .bullet-svg,
+details[open] > .node-content--bullet-open .toggle:not(.leaf) > .bullet-svg {
+  display: none;
+}
+.node-content--bullet-open[aria-expanded="true"] .toggle:not(.leaf) > .bullet-svg-open,
+details[open] > .node-content--bullet-open .toggle:not(.leaf) > .bullet-svg-open {
+  display: inline-block;
 }
 
 /* ── Toggle badge ──
@@ -393,6 +378,7 @@ details[open] > .node-content--bullet-image:not(.node-content--bullet-spins):not
   content: counter(rvmark-li) '.';
   width: auto;
   height: auto;
+  vertical-align: baseline;
   background-color: transparent;
   -webkit-mask: none;
           mask: none;
@@ -440,8 +426,8 @@ details[open] > .node-content:not(.node-content--bullet-image):not(.li) .toggle:
 /* {bullet-open} wins over {bullet-spins} where an author sets both: swapping to
    a drawn open-state icon is the more specific intent, and spinning it too would
    rotate an icon that already reads as open. */
-.node-content[aria-expanded="true"].node-content--bullet-spins:not(.node-content--bullet-open) .toggle:not(.leaf)::before,
-details[open] > .node-content.node-content--bullet-spins:not(.node-content--bullet-open) .toggle:not(.leaf)::before { transform: rotate(90deg); }
+.node-content[aria-expanded="true"].node-content--bullet-spins:not(.node-content--bullet-open) .toggle:not(.leaf) > .bullet-svg,
+details[open] > .node-content.node-content--bullet-spins:not(.node-content--bullet-open) .toggle:not(.leaf) > .bullet-svg { transform: rotate(90deg); }
 /* Readers who ask for less motion get the spin as an instant state change: the
    bullet still turns ▶ → ▼ so the open/closed distinction survives, it just does
    not sweep. Both markers are covered — the ::before glyph and the ::after
@@ -457,6 +443,7 @@ details[open] > .node-content.node-content--bullet-spins:not(.node-content--bull
    here — see scrollBehavior() in scroll.ts. */
 @media (prefers-reduced-motion: reduce) {
   .toggle::before,
+  .toggle > .bullet-svg,
   .node-content--bullet-image[aria-expanded]:not(.node-content--bullet-spins) .toggle:not(.leaf)::after,
   .node-content.li[aria-expanded] .toggle:not(.leaf)::after {
     transition: none;
@@ -2218,6 +2205,28 @@ label.tr-toggle:not(.leaf):hover { color: var(--accent); }
   /* Video/iframe embeds have no paper equivalent; drop the player chrome
      but leave the row (label/caption text) in place. */
   .video-wrap, .html-body-iframe { display: none; }
+
+  /* Masks rasterize and bleed/fail in PDF export; clip-paths stay vector
+     and preserve currentColor. */
+  .node-content:not(.node-content--bullet-image):not(.li) .toggle::before,
+  .tr-row > .tr-toggle::before {
+    -webkit-mask: none;
+            mask: none;
+    clip-path: circle(13.75% at 50% 50%);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .node-content[aria-expanded]:not(.node-content--bullet-image):not(.li) .toggle:not(.leaf)::before,
+  .tr-row:has(> .static-toggle) > .tr-toggle:not(.leaf)::before,
+  .tr-row:has(> .node-content[aria-expanded]) > .tr-toggle:not(.leaf)::before,
+  .toggle-badge::before,
+  .span-toggle-marker {
+    -webkit-mask: none;
+            mask: none;
+    clip-path: polygon(34.375% 22.9375%, 81.25% 50%, 34.375% 77.0625%);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 
   pre, .block-body table, .img-body img {
     break-inside: avoid;

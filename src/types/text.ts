@@ -481,6 +481,7 @@ export function staticRenderBullet(
   isLeaf:    boolean,
   bulletAlt: string | null,
   escape:    (s: string) => string,
+  bulletSvg = '',
 ): string {
   // The alt name is real text rather than aria-label: .toggle is a bare span
   // with no role, and aria-label on a roleless element is widely ignored. The
@@ -489,36 +490,32 @@ export function staticRenderBullet(
   const alt = bulletAlt
     ? `<span class="visually-hidden">${escape(bulletAlt)} </span>`
     : '';
-  return `<span class="toggle${isLeaf ? ' leaf' : ''}">${alt}<span class="toggle-badge" aria-hidden="true"></span></span>`;
+  return `<span class="toggle${isLeaf ? ' leaf' : ''}">${alt}${bulletSvg}<span class="toggle-badge" aria-hidden="true"></span></span>`;
 }
 
 // The CSS custom properties and classes the bullet rules read — the static twin
 // of applyBulletProps + applyListItemProps. Returns plain data so the caller can
 // merge it into whatever element it is building.
-//
-// Unlike the hydrated path there is no load probe: a build cannot observe a
-// dead icon URL, so a broken {bullet} leaves an empty gutter here where the
-// hydrated page would fall back to the default marker.
 export function staticBulletProps(
   node:  RvNode,
   attrs: ResolvedAttrs,
   ctx:   StaticBuildContext,
-): { classes: string[]; styles: string[]; bulletAlt: string | null } {
+): { classes: string[]; styles: string[]; bulletAlt: string | null; bulletUrl: string | null; bulletOpenUrl: string | null } {
   const classes: string[] = [];
   const styles:  string[] = [];
+  let bulletUrl: string | null = null;
+  let bulletOpenUrl: string | null = null;
 
   const bullet = attrs.get('bullet');
   if (bullet !== undefined) {
     const url = ctx.resolveMedia(node, bullet);
-    if (url) {
-      classes.push('node-content--bullet-image');
-      styles.push(`--node-bullet-image:url("${url.replace(/[\\"]/g, '\\$&')}")`);
+    if (url && url.split(/[?#]/)[0].toLowerCase().endsWith('.svg')) {
+      bulletUrl = url;
       const open = attrs.get('bullet-open');
       if (open !== undefined) {
         const openUrl = ctx.resolveMedia(node, open);
-        if (openUrl) {
-          classes.push('node-content--bullet-open');
-          styles.push(`--node-bullet-image-open:url("${openUrl.replace(/[\\"]/g, '\\$&')}")`);
+        if (openUrl && openUrl.split(/[?#]/)[0].toLowerCase().endsWith('.svg')) {
+          bulletOpenUrl = openUrl;
         }
       }
     }
@@ -536,5 +533,5 @@ export function staticBulletProps(
     }
   }
 
-  return { classes, styles, bulletAlt: attrs.get('bullet-alt') ?? null };
+  return { classes, styles, bulletAlt: attrs.get('bullet-alt') ?? null, bulletUrl, bulletOpenUrl };
 }

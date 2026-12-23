@@ -15,6 +15,8 @@ import { addressToHref } from '../shared/shared.js';
 import { scrollRowIntoMiddle } from './scroll.js';
 import type { RvNode, ResolvedAttrs } from '../shared/parser.js';
 import type { FetchedResource } from '../shared/portable-node.js';
+
+declare const DOMPurify: { sanitize(html: string, config?: Record<string, unknown>): string };
 import { parseStateEntries } from '../shared/parser.js';
 import { Multimap } from '../shared/multimap.js';
 import { bagOf } from '../shared/inherited.js';
@@ -474,22 +476,21 @@ async function applyBulletImages(content: HTMLElement, attrs: ResolvedAttrs, rvN
     // together — one message rather than two once the origin is behind a wire.
     const open = attrs.get('bullet-open');
     const [res, openRes] = await fetchMediaAllOn(rvNode, [bullet, open]);
-    const url     = res     ? bulletDataUri(res)     : null;
-    const openUrl = openRes ? bulletDataUri(openRes) : null;
-    if (url) {
-      setBulletImage(content, '--node-bullet-image', url);
+    const svg     = res     ? sanitizeBulletSvg(res, 'bullet-svg')          : null;
+    const openSvg = openRes ? sanitizeBulletSvg(openRes, 'bullet-svg-open') : null;
+    const tog = content.querySelector(':scope > .toggle')
+      ?? content.parentElement?.querySelector(':scope > .tr-toggle');
+    if (svg && tog) {
+      const badge = tog.querySelector(':scope > .toggle-badge');
+      tog.insertBefore(content.ownerDocument.importNode(svg, true), badge);
       content.classList.add('node-content--bullet-image');
-    }
 
-    // `bullet-open` swaps the icon while the node is expanded, so the marker
-    // itself carries the open/closed state that the corner badge otherwise
-    // would. Only meaningful alongside a `bullet`: the default triangle already
-    // shows its own state by rotating.
-    if (open !== undefined) {
-      // A dead bullet-open leaves the closed icon in place: the bullet the
-      // author chose survives, and only the state cue is lost.
-      if (openUrl) {
-        setBulletImage(content, '--node-bullet-image-open', openUrl);
+      // `bullet-open` swaps the icon while the node is expanded, so the marker
+      // itself carries the open/closed state that the corner badge otherwise
+      // would. Only meaningful alongside a `bullet`: the default triangle already
+      // shows its own state by rotating.
+      if (open !== undefined && openSvg) {
+        tog.insertBefore(content.ownerDocument.importNode(openSvg, true), badge);
         content.classList.add('node-content--bullet-open');
       }
     }
@@ -497,47 +498,37 @@ async function applyBulletImages(content: HTMLElement, attrs: ResolvedAttrs, rvN
 }
 
 /** Bytes past this stay unpainted. A bullet is an icon: a few hundred bytes of
- *  SVG, or a small raster. The cap is what keeps a photograph someone pointed a
- *  {bullet} at out of a CSS custom property — it is this caller's limit, for
- *  this caller's use, and no statement about what a resource may be. */
+ *  SVG. The cap keeps oversized files out of the DOM. */
 const MAX_BULLET = 16_384;
 
-// A fetched resource → the `data:` URI that paints it, or null.
-//
-// The mime is the origin's own, carried through rather than chosen here: which
-// image formats work is the browser's question, and an allowlist would answer
-// it with whatever we happened to think of, leaving an author to discover from
-// a docs page that their perfectly ordinary icon is not on it. A mime that
-// names nothing renderable simply does not paint.
-//
-// That the type is attacker-influenced buys nothing HERE, and only because of
-// where this goes: the value is a mask/background-image, which renders in image
-// mode — no script, no external references, whatever the bytes are. A caller
-// that put this string somewhere that executes would be making that decision
-// itself, and would not get to blame the mime for it.
-function bulletDataUri(res: FetchedResource): string | null {
-  if (res.bytes.byteLength > MAX_BULLET) return null;
-  const b = new Uint8Array(res.bytes);
-  let bin = '';
-  // Chunked: one spread of a few hundred thousand args overflows the stack, and
-  // a cap here is this function's, not something a caller should have to know.
-  for (let i = 0; i < b.length; i += 8192) {
-    bin += String.fromCharCode(...b.subarray(i, i + 8192));
-  }
-  return `data:${res.mime};base64,${btoa(bin)}`;
-}
+const SVG_SANITIZE_CONFIG: Record<string, unknown> = {
+  USE_PROFILES: { svg: true },
+  FORBID_TAGS: [
+    'foreignObject', 'use', 'style', 'a', 'script',
+    'animate', 'animateMotion', 'animateTransform', 'set', 'discard', 'mpath', 'image',
+  ],
+  FORBID_ATTR: ['href', 'xlink:href', 'style'],
+};
 
-// Paint one bullet image into a custom property.
-//
-// There is no load probe. The value is the icon itself, built from bytes the
-// origin fetched (origin.ts fetchResources), so it cannot fail to load, and a
-// ref that did fail arrived as null and never reached here. The mask was the
-// one paint path with no load event, and the news it could not report now comes
-// back with the bytes instead of costing a second request per row to discover.
-function setBulletImage(content: HTMLElement, prop: string, url: string): void {
-  // CSS url() token: escape backslashes and quotes only — the value is a
-  // data: URI this module built, never author markup.
-  content.style.setProperty(prop, `url("${url.replace(/[\\"]/g, '\\$&')}")`);
+function sanitizeBulletSvg(res: FetchedResource, cls: string): SVGSVGElement | null {
+  if (res.bytes.byteLength > MAX_BULLET) return null;
+  const mime = res.mime.split(';')[0].trim().toLowerCase();
+  if (mime !== 'image/svg+xml') return null;
+
+  const raw = new TextDecoder().decode(res.bytes);
+  const clean = DOMPurify.sanitize(raw, SVG_SANITIZE_CONFIG);
+  if (!clean) return null;
+
+  const doc = new DOMParser().parseFromString(clean, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (!root || root.localName !== 'svg' || doc.querySelector('parsererror')) return null;
+
+  root.setAttribute('fill', 'currentColor');
+  root.setAttribute('aria-hidden', 'true');
+  root.removeAttribute('width');
+  root.removeAttribute('height');
+  root.classList.add(cls);
+  return root as unknown as SVGSVGElement;
 }
 
 // Apply ordered-list-item marking. Separate from applyBulletProps because only

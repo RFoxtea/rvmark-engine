@@ -63,9 +63,9 @@ function staticPart(html) {
   return html.slice(html.indexOf('id="static-content"'), html.indexOf('id="tree-scroll"'));
 }
 
-/** Every --node-bullet-image value on the page, in document order. */
+/** Every inlined custom bullet SVG on the page, in document order. */
 function bulletUrls(html) {
-  return [...staticPart(html).matchAll(/--node-bullet-image:url\(&quot;([^&]*)&quot;\)/g)].map(m => m[1]);
+  return [...staticPart(html).matchAll(/<svg\b[^>]*\bclass="bullet-svg"[^>]*>[\s\S]*?<\/svg>/g)].map(m => m[0]);
 }
 
 /** Every tag-chip href on the page, in document order. */
@@ -76,7 +76,7 @@ function chipHrefs(html) {
 // A bullet that resolved to a real file is inlined as a data URI; one that did
 // not is emitted as the path it failed at. So "is a data URI" is exactly the
 // question "did this resolve to the icon the author meant".
-const isInlined = (url) => url.startsWith('data:image/svg+xml');
+const isInlined = (svg) => svg.includes('class="bullet-svg"');
 
 // ── node.* addresses ──────────────────────────────────────────────────────────
 

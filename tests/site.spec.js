@@ -2491,24 +2491,21 @@ test.describe('bullet-open icon swap', () => {
     await waitForNode(page, 'bullet-open-node');
   });
 
-  // Reads ::before, where the mask actually lives — .toggle itself is an
-  // unrotated frame and carries no mask of its own.
-  // Icons may arrive either as a URL or inlined as a base64 data: URI (the build
-  // inlines each unique icon once). Resolve both to the fixture filename so the
-  // assertions below name the icon, not the delivery form.
   async function bulletMask(page, id) {
     const node = await nodeContent(page, id);
-    const raw = await node.locator('.toggle').evaluate((el) => {
-      const cs = getComputedStyle(el, '::before');
-      return cs.maskImage || cs.webkitMaskImage || '';
+    const paths = await node.locator('.toggle').evaluate((el) => {
+      const openSvg = el.querySelector(':scope > svg.bullet-svg-open');
+      const closedSvg = el.querySelector(':scope > svg.bullet-svg');
+      const active = openSvg && getComputedStyle(openSvg).display !== 'none'
+        ? openSvg
+        : (closedSvg && getComputedStyle(closedSvg).display !== 'none' ? closedSvg : null);
+      return active ? active.querySelector('path')?.getAttribute('d') ?? '' : '';
     });
-    const m = raw.match(/base64,([A-Za-z0-9+/=]+)/);
-    if (!m) return raw;
-    const svg = Buffer.from(m[1], 'base64').toString('utf8').trim();
+    if (!paths) return '';
     for (const [name, body] of Object.entries(ICON_FIXTURES)) {
-      if (body === svg) return name;
+      if (body.includes(paths)) return name;
     }
-    return raw;
+    return paths;
   }
 
   test('collapsed shows the closed icon, expanded shows the open one', async ({ page }) => {

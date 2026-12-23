@@ -466,20 +466,26 @@ const ALWAYS_OPEN_TYPES = new Set(['block']);
 // and this build never sees it. What both paths buy is the same — a mask that
 // cannot fail to load, so neither needs a second request per row to find out
 // whether the first one did.
-const bulletDataUriCache = new Map();
-function inlineBulletUrls(styles: string[]) {
-  return styles.map((decl: string) => decl.replace(/url\("([^"]+)"\)/g, (whole: string, url: string) => {
-    if (!url.endsWith('.svg') || /^(data:|https?:)/.test(url)) return whole;
-    if (bulletDataUriCache.has(url)) return bulletDataUriCache.get(url);
-    // Strip the mount prefix, then read from the content tree it mirrors.
-    const rel = url.replace(/^\/?_rvmark\//, '').replace(/^\//, '');
-    // A missing icon leaves the URL; CSS falls back to the dot.
-    const svg = read(rel);
-    const inlined = svg === null ? whole
-      : `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
-    bulletDataUriCache.set(url, inlined);
-    return inlined;
-  }));
+const bulletSvgCache = new Map<string, string>();
+const FORBIDDEN_SVG_TAGS = /<(?:script|foreignObject|use|style|a|animate\w*|set|discard|mpath|image)\b[^>]*>[\s\S]*?<\/\s*(?:script|foreignObject|use|style|a|animate\w*|set|discard|mpath|image)\s*>|<(?:script|foreignObject|use|style|a|animate\w*|set|discard|mpath|image)\b[^>]*\/?>/gi;
+const FORBIDDEN_SVG_ATTRS = /\s+(?:on\w+|href|xlink:href|style|width|height|fill)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
+function inlineBulletSvg(url: string | null, cls: string): string {
+  if (!url || !url.split(/[?#]/)[0].toLowerCase().endsWith('.svg') || /^(data:|https?:)/.test(url)) return '';
+  const cacheKey = `${cls}:${url}`;
+  if (bulletSvgCache.has(cacheKey)) return bulletSvgCache.get(cacheKey)!;
+  const rel = url.replace(/^\/?_rvmark\//, '').replace(/^\//, '');
+  const raw = read(rel);
+  if (raw === null) { bulletSvgCache.set(cacheKey, ''); return ''; }
+  let svg = raw.replace(/<\?xml[\s\S]*?\?>/gi, '').replace(/<!DOCTYPE[\s\S]*?>/gi, '').trim();
+  svg = svg.replace(FORBIDDEN_SVG_TAGS, '');
+  const openEnd = svg.indexOf('>');
+  if (!/^<svg\b/i.test(svg) || openEnd === -1) { bulletSvgCache.set(cacheKey, ''); return ''; }
+  const head = svg.slice(0, openEnd).replace(FORBIDDEN_SVG_ATTRS, '').replace(/\s+class\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+  const body = svg.slice(openEnd).replace(/\s+(?:on\w+|href|xlink:href|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  const out = `${head} class="${cls}" fill="currentColor" aria-hidden="true"${body}`;
+  bulletSvgCache.set(cacheKey, out);
+  return out;
 }
 
 // Wrap a row + its children in the collapsed-by-default disclosure. The static
@@ -571,10 +577,13 @@ function renderStaticNode(node: RvNode, rvFile: RvFile, depth = 0) {
 
   // Bullet props only mean anything to a type that draws a bullet; asking for
   // them elsewhere would put .li or a bullet image on a row with no gutter.
-  const { classes: bulletClasses, styles: rawBulletStyles, bulletAlt } = hasBullet
+  const { classes: bulletClasses, styles: bulletStyles, bulletAlt, bulletUrl, bulletOpenUrl } = hasBullet
     ? staticBulletProps(node, attrs, buildCtx)
-    : { classes: [], styles: [], bulletAlt: null };
-  const bulletStyles = inlineBulletUrls(rawBulletStyles);
+    : { classes: [], styles: [], bulletAlt: null, bulletUrl: null, bulletOpenUrl: null };
+  const bulletSvg = inlineBulletSvg(bulletUrl, 'bullet-svg');
+  const bulletOpenSvg = bulletSvg ? inlineBulletSvg(bulletOpenUrl, 'bullet-svg-open') : '';
+  if (bulletSvg) bulletClasses.push('node-content--bullet-image');
+  if (bulletOpenSvg) bulletClasses.push('node-content--bullet-open');
   const styleAttr = bulletStyles.length ? ` style="${escHtml(bulletStyles.join(';'))}"` : '';
 
   // Build the .node-content row. `leaf` mirrors setExpandable: a row with no
@@ -591,7 +600,7 @@ function renderStaticNode(node: RvNode, rvFile: RvFile, depth = 0) {
     const cls = ['node-content', ...contentClasses, ...bulletClasses, ...extraClasses].join(' ');
     const expanded = isSummary ? ` aria-expanded="${open}"` : '';
     const tag = isSummary ? 'summary' : 'div';
-    const bullet = hasBullet ? staticRenderBullet(!isSummary, bulletAlt, escHtml) : '';
+    const bullet = hasBullet ? staticRenderBullet(!isSummary, bulletAlt, escHtml, bulletSvg + bulletOpenSvg) : '';
     return `<${tag} class="${escHtml(cls)}"${expanded}${styleAttr}>${bullet}${innerHtml}</${tag}>`;
   };
 
