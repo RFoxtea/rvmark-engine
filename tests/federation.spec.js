@@ -86,30 +86,32 @@ test.describe('cross-origin transclusion via origin sigils', () => {
     await waitForNode(page, 'peer-child');
 
     const footerOrigin = page.locator('footer .footer-origin');
-    await expect(footerOrigin).toBeHidden();
+    await expect(footerOrigin).toBeVisible();
+    await expect(footerOrigin).toHaveText('http://localhost:8002');
+    await expect(footerOrigin.locator('a')).toHaveAttribute('href', 'http://localhost:8002');
 
     await page.evaluate(() => {
       window._rvmarkFindNodes?.('peer-child')?.[0]?.contentEl?.click();
     });
     await expect(footerOrigin).toBeVisible();
-    await expect(footerOrigin.locator('a')).toHaveText('http://localhost:8003');
+    await expect(footerOrigin).toHaveText('http://localhost:8003');
     await expect(footerOrigin.locator('a')).toHaveAttribute('href', 'http://localhost:8003');
 
     await page.evaluate(() => {
       window._rvmarkFindNodes?.('child-peer-embed')?.[0]?.contentEl?.click();
     });
     await expect(footerOrigin).toBeVisible();
-    await expect(footerOrigin).toHaveText('→ http://localhost:8003');
-    await expect(footerOrigin.locator('a')).toHaveText('http://localhost:8003');
-    await expect(footerOrigin.locator('a')).toHaveAttribute('href', 'http://localhost:8003');
+    await expect(footerOrigin).toHaveText('http://localhost:8002 → http://localhost:8003');
+    await expect(footerOrigin.locator('a').nth(0)).toHaveAttribute('href', 'http://localhost:8002');
+    await expect(footerOrigin.locator('a').nth(1)).toHaveAttribute('href', 'http://localhost:8003');
 
     await page.evaluate(() => {
       window._rvmarkFindNodes?.('main')?.[0]?.contentEl?.click();
     });
-    await expect(footerOrigin).toBeHidden();
+    await expect(footerOrigin).toHaveText('http://localhost:8002');
   });
 
-  test('selecting an undeclared children-mode transclusion keeps the origin footer line hidden', async ({ page }) => {
+  test('selecting an undeclared children-mode transclusion shows only the local origin', async ({ page }) => {
     await page.goto('/federation-test/');
     await waitForTree(page);
 
@@ -118,7 +120,7 @@ test.describe('cross-origin transclusion via origin sigils', () => {
       window._rvmarkFindNodes?.('child-undeclared')?.[0]?.contentEl?.click();
     });
     await page.waitForTimeout(200);
-    await expect(footerOrigin).toBeHidden();
+    await expect(footerOrigin).toHaveText('http://localhost:8002');
   });
 
   test('selecting a collapsed children-mode transclusion shows origin without contacting the peer', async ({ page }) => {
@@ -134,8 +136,7 @@ test.describe('cross-origin transclusion via origin sigils', () => {
     await page.evaluate(() => {
       window._rvmarkFindNodes?.('child-peer-collapsed')?.[0]?.contentEl?.click();
     });
-    await expect(footerOrigin).toBeVisible();
-    await expect(footerOrigin).toHaveText('→ http://localhost:8003');
+    await expect(footerOrigin).toHaveText('http://localhost:8002 → http://localhost:8003');
     expect(peerRequests).toHaveLength(0);
   });
 });

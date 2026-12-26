@@ -51,16 +51,15 @@ export function setFooter(nodeMeta: Record<string, unknown> | null): void {
     const wantToggle = !p?.has('no-hidden-toggle');
     const wantViews  = !p?.has('no-view-menu');
     const wantKeymap = !p?.has('no-keymap');
+    footerOriginEl = document.createElement('div');
+    footerOriginEl.className = 'footer-origin';
     if (wantToggle || wantViews || wantKeymap) {
       if (footerLabel || license || author) footer.appendChild(document.createTextNode(' · '));
       viewMenuEl = buildViewMenu(wantViews, wantToggle, wantKeymap);
       footer.appendChild(viewMenuEl);
-      if (wantViews) setViewTarget(null);
     }
-    footerOriginEl = document.createElement('div');
-    footerOriginEl.className = 'footer-origin';
-    footerOriginEl.hidden = true;
     footer.appendChild(footerOriginEl);
+    setViewTarget(null);
   }
 
 
@@ -273,22 +272,23 @@ function buildViewMenu(withViews: boolean, withToggle: boolean, withKeymap: bool
   return details;
 }
 
-function setFooterOrigin(origins: string[], arrow: boolean): void {
+function setFooterOrigin(owner: string, targets: string[] = []): void {
   if (!footerOriginEl) return;
   footerOriginEl.innerHTML = '';
-  if (origins.length === 0) {
-    footerOriginEl.hidden = true;
-    return;
-  }
-  if (arrow) footerOriginEl.appendChild(document.createTextNode('→ '));
-  origins.forEach((origin, i) => {
-    if (i > 0) footerOriginEl!.appendChild(document.createTextNode(' · '));
+  const appendLink = (url: string) => {
     const a = document.createElement('a');
-    a.href = origin;
-    a.textContent = origin;
+    a.href = url;
+    a.textContent = url;
     footerOriginEl!.appendChild(a);
-  });
-  footerOriginEl.hidden = false;
+  };
+  appendLink(owner);
+  if (targets.length > 0) {
+    footerOriginEl.appendChild(document.createTextNode(' → '));
+    targets.forEach((url, i) => {
+      if (i > 0) footerOriginEl!.appendChild(document.createTextNode(' · '));
+      appendLink(url);
+    });
+  }
 }
 
 // Point the menu's two links at `rn` (or, when null, at the current page with no
@@ -301,11 +301,10 @@ export function setViewTarget(rn: RenderNode | null): void {
   const pageAddress = rn?.rvNode?.pageAddress
     ?? (window.__RVMARK_PAGE__ ? RVMARK_SEGMENT + window.__RVMARK_PAGE__.file : '');
   const origin = pageAddress ? addressOrigin(pageAddress) : '';
+  const owner = origin || location.origin;
 
-  if (origin && origin !== location.origin) {
-    setFooterOrigin([origin], false);
-  } else if (!rn?.rvNode) {
-    queueMicrotask(() => { if (gen === viewTargetGen) setFooterOrigin([], false); });
+  if (!rn?.rvNode) {
+    queueMicrotask(() => { if (gen === viewTargetGen) setFooterOrigin(owner); });
   } else {
     const { transcludeMode, childrenList } = resolveTransclusionConfig(rn.rvNode, rn.rvNode.attrs);
     const refs = transcludeMode === 'children' && childrenList
@@ -314,10 +313,11 @@ export function setViewTarget(rn: RenderNode | null): void {
     if (refs.length > 0) {
       void refOriginsOn(rn.rvNode, refs).then(childOrigins => {
         if (gen !== viewTargetGen) return;
-        setFooterOrigin(childOrigins, true);
+        const targets = childOrigins.filter(o => o !== owner);
+        setFooterOrigin(owner, targets);
       });
     } else {
-      setFooterOrigin([], false);
+      setFooterOrigin(owner);
     }
   }
 
