@@ -304,19 +304,20 @@ export function setViewTarget(rn: RenderNode | null): void {
 
   if (origin && origin !== location.origin) {
     setFooterOrigin([origin], false);
+  } else if (!rn?.rvNode) {
+    queueMicrotask(() => { if (gen === viewTargetGen) setFooterOrigin([], false); });
   } else {
-    setFooterOrigin([], false);
-    if (rn?.rvNode) {
-      const { transcludeMode, childrenList } = resolveTransclusionConfig(rn.rvNode, rn.rvNode.attrs);
-      const refs = transcludeMode === 'children' && childrenList
-        ? childrenList.filter(e => e !== '*' && isOriginRef(parseTranscludeEntry(e).ref))
-        : [];
-      if (refs.length > 0) {
-        void refOriginsOn(rn.rvNode, refs).then(childOrigins => {
-          if (gen !== viewTargetGen) return;
-          setFooterOrigin(childOrigins, true);
-        });
-      }
+    const { transcludeMode, childrenList } = resolveTransclusionConfig(rn.rvNode, rn.rvNode.attrs);
+    const refs = transcludeMode === 'children' && childrenList
+      ? childrenList.filter(e => e !== '*' && isOriginRef(parseTranscludeEntry(e).ref))
+      : [];
+    if (refs.length > 0) {
+      void refOriginsOn(rn.rvNode, refs).then(childOrigins => {
+        if (gen !== viewTargetGen) return;
+        setFooterOrigin(childOrigins, true);
+      });
+    } else {
+      setFooterOrigin([], false);
     }
   }
 
