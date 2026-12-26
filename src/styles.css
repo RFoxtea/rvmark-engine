@@ -167,7 +167,7 @@ header, footer {
 }
 
 header { padding-top: 1rem; }
-footer { padding-bottom: 1rem; }
+footer { position: relative; padding-bottom: 1.6rem; }
 
 #tree-scroll {
   flex: 1 1 0;
@@ -776,7 +776,15 @@ footer a { color: inherit; text-decoration: none; }
 
 /* Footer sections — break between interpuncts, not inside a section */
 footer .footer-section { white-space: nowrap; }
-footer .footer-origin { margin-top: 0.15rem; }
+footer .footer-origin {
+  position: absolute;
+  left: 1.5rem;
+  right: 1.5rem;
+  bottom: 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* ── Visually hidden ──
    Text for screen readers only. Clipped to a 1px box rather than display:none
