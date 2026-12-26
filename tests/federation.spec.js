@@ -79,6 +79,65 @@ test.describe('cross-origin transclusion via origin sigils', () => {
     await waitForNode(page, 'peer-child');
     expect(peerRequests.some(u => u.includes('federation-target.rv.md'))).toBe(true);
   });
+
+  test('selecting a cross-origin transcluded node shows its origin URL in a second footer line', async ({ page }) => {
+    await page.goto('/federation-test/');
+    await waitForTree(page);
+    await waitForNode(page, 'peer-child');
+
+    const footerOrigin = page.locator('footer .footer-origin');
+    await expect(footerOrigin).toBeHidden();
+
+    await page.evaluate(() => {
+      window._rvmarkFindNodes?.('peer-child')?.[0]?.contentEl?.click();
+    });
+    await expect(footerOrigin).toBeVisible();
+    await expect(footerOrigin.locator('a')).toHaveText('http://localhost:8003');
+    await expect(footerOrigin.locator('a')).toHaveAttribute('href', 'http://localhost:8003');
+
+    await page.evaluate(() => {
+      window._rvmarkFindNodes?.('child-peer-embed')?.[0]?.contentEl?.click();
+    });
+    await expect(footerOrigin).toBeVisible();
+    await expect(footerOrigin).toHaveText('→ http://localhost:8003');
+    await expect(footerOrigin.locator('a')).toHaveText('http://localhost:8003');
+    await expect(footerOrigin.locator('a')).toHaveAttribute('href', 'http://localhost:8003');
+
+    await page.evaluate(() => {
+      window._rvmarkFindNodes?.('main')?.[0]?.contentEl?.click();
+    });
+    await expect(footerOrigin).toBeHidden();
+  });
+
+  test('selecting an undeclared children-mode transclusion keeps the origin footer line hidden', async ({ page }) => {
+    await page.goto('/federation-test/');
+    await waitForTree(page);
+
+    const footerOrigin = page.locator('footer .footer-origin');
+    await page.evaluate(() => {
+      window._rvmarkFindNodes?.('child-undeclared')?.[0]?.contentEl?.click();
+    });
+    await page.waitForTimeout(200);
+    await expect(footerOrigin).toBeHidden();
+  });
+
+  test('selecting a collapsed children-mode transclusion shows origin without contacting the peer', async ({ page }) => {
+    await page.goto('/federation-test/');
+    await waitForTree(page);
+
+    const peerRequests = [];
+    page.on('request', req => {
+      if (req.url().startsWith('http://localhost:8003')) peerRequests.push(req.url());
+    });
+
+    const footerOrigin = page.locator('footer .footer-origin');
+    await page.evaluate(() => {
+      window._rvmarkFindNodes?.('child-peer-collapsed')?.[0]?.contentEl?.click();
+    });
+    await expect(footerOrigin).toBeVisible();
+    await expect(footerOrigin).toHaveText('→ http://localhost:8003');
+    expect(peerRequests).toHaveLength(0);
+  });
 });
 
 test.describe('mirrors', () => {

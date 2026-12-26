@@ -503,6 +503,16 @@ export function resolveRefOn(node: RvNode, rawRef: string | null | undefined): P
   return resolveRefAt(node.address, rawRef);
 }
 
+/** Declared cross-origin URLs for origin-refs written on `node`, without contacting those origins. */
+export async function refOriginsOn(node: RvNode, refs: string[]): Promise<string[]> {
+  try {
+    const groups = await originFor(node.address.baseUrl).resolve(node.address.key, refs);
+    return [...new Set(
+      groups.flat().map(c => c.baseUrl).filter(o => o && o !== location.origin),
+    )];
+  } catch { return []; }
+}
+
 /**
  * A media/asset ref written on a node the caller holds → the URL it is served
  * from, or null.

@@ -9,12 +9,16 @@ import { mdInline } from './markdown.js';
 import { keymapOpen } from './keymap.js';
 import { prerootSet, prerootDelete } from './sidepanel.js';
 import { prerootFrame } from './state.js';
-import { addressToHref, addressOrigin, RVMARK_SEGMENT } from '../shared/shared.js';
+import { addressToHref, addressOrigin, isOriginRef, parseTranscludeEntry, RVMARK_SEGMENT } from '../shared/shared.js';
+import { resolveTransclusionConfig } from './transclusion.js';
+import { refOriginsOn } from './origin-host.js';
 import type { Multimap } from '../shared/multimap.js';
 import type { RenderNode } from './render-node.js';
 
 let currentPageMeta: Multimap | null = null;
 let footerTextEl: HTMLElement | null = null;
+let footerOriginEl: HTMLElement | null = null;
+let viewTargetGen = 0;
 let viewMenuEl: HTMLDetailsElement | null = null;
 let viewSourceLink: HTMLAnchorElement | null = null;
 let viewStaticLink: HTMLAnchorElement | null = null;
@@ -53,6 +57,10 @@ export function setFooter(nodeMeta: Record<string, unknown> | null): void {
       footer.appendChild(viewMenuEl);
       if (wantViews) setViewTarget(null);
     }
+    footerOriginEl = document.createElement('div');
+    footerOriginEl.className = 'footer-origin';
+    footerOriginEl.hidden = true;
+    footer.appendChild(footerOriginEl);
   }
 
 
@@ -86,7 +94,7 @@ export function setFooter(nodeMeta: Record<string, unknown> | null): void {
 export function mountSearchRoot(el: HTMLElement): void {
   const footer = document.querySelector('footer');
   if (!footer) return;
-  footer.insertBefore(el, viewMenuEl);
+  footer.insertBefore(el, viewMenuEl ?? footerOriginEl);
   if (viewMenuEl) footer.insertBefore(document.createTextNode(' · '), viewMenuEl);
 }
 
@@ -265,15 +273,54 @@ function buildViewMenu(withViews: boolean, withToggle: boolean, withKeymap: bool
   return details;
 }
 
+function setFooterOrigin(origins: string[], arrow: boolean): void {
+  if (!footerOriginEl) return;
+  footerOriginEl.innerHTML = '';
+  if (origins.length === 0) {
+    footerOriginEl.hidden = true;
+    return;
+  }
+  if (arrow) footerOriginEl.appendChild(document.createTextNode('→ '));
+  origins.forEach((origin, i) => {
+    if (i > 0) footerOriginEl!.appendChild(document.createTextNode(' · '));
+    const a = document.createElement('a');
+    a.href = origin;
+    a.textContent = origin;
+    footerOriginEl!.appendChild(a);
+  });
+  footerOriginEl.hidden = false;
+}
+
 // Point the menu's two links at `rn` (or, when null, at the current page with no
 // fragment). Called on every selection change.
 export function setViewTarget(rn: RenderNode | null): void {
-  if (!viewSourceLink || !viewStaticLink) return;
+  const gen = ++viewTargetGen;
 
   // pageAddress is canonical ('/_rvmark/docs/writing.rvmark'), which is already
   // the URL the source file is served from — no mapping needed beyond origin.
   const pageAddress = rn?.rvNode?.pageAddress
     ?? (window.__RVMARK_PAGE__ ? RVMARK_SEGMENT + window.__RVMARK_PAGE__.file : '');
+  const origin = pageAddress ? addressOrigin(pageAddress) : '';
+
+  if (origin && origin !== location.origin) {
+    setFooterOrigin([origin], false);
+  } else {
+    setFooterOrigin([], false);
+    if (rn?.rvNode) {
+      const { transcludeMode, childrenList } = resolveTransclusionConfig(rn.rvNode, rn.rvNode.attrs);
+      const refs = transcludeMode === 'children' && childrenList
+        ? childrenList.filter(e => e !== '*' && isOriginRef(parseTranscludeEntry(e).ref))
+        : [];
+      if (refs.length > 0) {
+        void refOriginsOn(rn.rvNode, refs).then(childOrigins => {
+          if (gen !== viewTargetGen) return;
+          setFooterOrigin(childOrigins, true);
+        });
+      }
+    }
+  }
+
+  if (!viewSourceLink || !viewStaticLink) return;
   const fragment = rn?.permalinkId ? '#' + rn.permalinkId : '';
 
   // Hide the links, not the menu — it also holds the show-hidden toggle, which
@@ -292,7 +339,6 @@ export function setViewTarget(rn: RenderNode | null): void {
   // query has to go after a slash: '/foo?--static' would make the page's
   // relative asset paths resolve against '/' rather than '/foo/'. `--static` is
   // read by main.ts, which reveals #static-content and leaves the tree unbuilt.
-  const origin   = addressOrigin(pageAddress);
   const pageHref = addressToHref(pageAddress.slice(origin.length));
   const dirHref  = pageHref.endsWith('/') ? pageHref : pageHref + '/';
   viewStaticLink.href = origin + dirHref + '?--static' + fragment;
