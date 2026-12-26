@@ -827,7 +827,6 @@ for (const [relPath, rvFile] of rvFiles) {
   const socialMeta = [
     `  <meta name="generator" content="rvmark ${ENGINE_VERSION}">`,
     ...(indexable(meta, relPath) ? [] : ['  <meta name="robots" content="noindex, follow">']),
-    `  <meta property="og:type" content="${isRoot ? 'website' : 'article'}">`,
     `  <meta property="og:title" content="${escHtml(title)}">`,
     `  <meta property="og:description" content="${escHtml(description)}">`,
     `  <meta property="og:site_name" content="${escHtml(siteName)}">`,
